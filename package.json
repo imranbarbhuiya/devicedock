@@ -1,36 +1,70 @@
 {
-  "name": "mobile-test-broker",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "bin": {
-    "mobile-test-broker": "dist/src/cli.js"
-  },
-  "engines": {
-    "node": ">=22.12"
-  },
-  "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsx src/cli.ts",
-    "broker": "tsx src/cli.ts",
-    "broker:mcp": "tsx src/cli.ts --mcp",
-    "start": "node dist/src/cli.js",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
-  },
-  "dependencies": {
-    "@e2e-dev/mobile": "^0.13.1",
-    "@modelcontextprotocol/sdk": "^1.32.3",
-    "@swmansion/argent": "^0.39.0",
-    "agent-device": "^0.22.7",
-    "e2e": "^0.26.1",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@types/node": "^24.10.1",
-    "tsx": "^4.20.6",
-    "typescript": "^5.9.3",
-    "vitest": "^4.0.15"
-  }
+	"name": "devicedock",
+	"version": "0.1.0",
+	"private": false,
+	"description": "A shared local mobile-device test broker for multiple coding agents.",
+	"keywords": [
+		"agent-device",
+		"android",
+		"argent",
+		"e2e",
+		"emulator",
+		"ios",
+		"mobile",
+		"simulator",
+		"testing"
+	],
+	"homepage": "https://github.com/imranbarbhuiya/devicedock#readme",
+	"bugs": {
+		"url": "https://github.com/imranbarbhuiya/devicedock/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/imranbarbhuiya/devicedock.git"
+	},
+	"bin": {
+		"devicedock": "dist/src/cli.js"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"docs"
+	],
+	"type": "module",
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "bun x tsc -p tsconfig.build.json",
+		"dev": "bun src/cli.ts",
+		"broker": "bun src/cli.ts",
+		"broker:mcp": "bun src/cli.ts --mcp",
+		"start": "bun dist/src/cli.js",
+		"test": "bun test test",
+		"typecheck": "bun check",
+		"lint": "bun lint --no-script --fix .",
+		"lint:check": "bun lint --no-script .",
+		"format": "bun fmt --no-script",
+		"format:check": "bun fmt --no-script --check",
+		"prepack": "bun run build"
+	},
+	"dependencies": {
+		"@e2e-dev/mobile": "^0.13.1",
+		"@modelcontextprotocol/sdk": "^1.32.3",
+		"@swmansion/argent": "^0.39.0",
+		"agent-device": "^0.22.7",
+		"e2e": "^0.26.1",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@imranbarbhuiya/oxc-config": "^0.5.1",
+		"@types/bun": "^1.4.4",
+		"@types/node": "^24.10.1",
+		"oxfmt": "^0.80.0",
+		"oxlint": "^1.94.0",
+		"typescript": "^5.9.3"
+	},
+	"engines": {
+		"node": ">=22.12"
+	}
 }

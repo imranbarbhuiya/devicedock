@@ -1,4 +1,4 @@
-# Mobile Test Broker
+# DeviceDock
 
 A proof of concept for letting multiple coding agents submit mobile-app test jobs through one shared iOS simulator or Android emulator.
 
@@ -16,11 +16,11 @@ The first broker slice is working locally. It includes an in-memory job queue, p
 
 ## Run it
 
-Requirements are Node 22.12 or later and pnpm.
+Requirements are Bun 1.5 or later.
 
 ```bash
-pnpm install
-pnpm dev
+bun install
+bun run dev
 ```
 
 The service binds to `127.0.0.1:47831` by default. Set `PORT` to change it.
@@ -38,9 +38,9 @@ The API currently exposes `GET /health`, `GET /jobs`, `POST /jobs`, `GET /jobs/:
 ## Verify the project
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm build
+bun run typecheck
+bun test
+bun run build
 ```
 
 ## Working principles
@@ -60,11 +60,11 @@ behind the exclusive device lock.
 Build and run the standalone executable:
 
 ```bash
-pnpm build
-node dist/src/cli.js
+bun run build
+bun run start
 ```
 
-The package also exposes a `mobile-test-broker` binary after installation or linking. HTTP clients
+The package exposes a `devicedock` binary after installation or linking. HTTP clients
 can use the localhost API, while agent integrations can use MCP.
 
 ## MCP mode
@@ -72,7 +72,24 @@ can use the localhost API, while agent integrations can use MCP.
 The broker can run as a local MCP server for a coding agent:
 
 ```bash
-pnpm broker:mcp
+bun run broker:mcp
 ```
 
-The MCP tools are `submit_mobile_test`, `get_mobile_test_status`, `cancel_mobile_test`, and `list_mobile_tests`. MCP submission is asynchronous. The agent can keep working and query the job later.
+The broker exposes the MCP tools `submit_mobile_test`, `get_mobile_test_status`, `cancel_mobile_test`, and `list_mobile_tests`. MCP submission is asynchronous. The agent can keep working and query the job later.
+
+## Project working directory
+
+E2E jobs can set `cwd` to the project root. This lets the broker run a project’s existing E2E config without copying the app or changing its bundle.
+
+```json
+{
+	"adapter": "e2e",
+	"kind": "ui",
+	"cwd": "/absolute/path/to/project",
+	"testFile": "journeys/profile.e2e.ts",
+	"e2eTarget": "android",
+	"device": { "platform": "android", "id": "emulator-5554" }
+}
+```
+
+Set `e2eTarget` for projects whose config enables more than one platform. The broker passes that target to E2E so an Android job does not inspect an iOS simulator or a web target.
