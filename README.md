@@ -51,12 +51,28 @@ pnpm build
 - UI jobs serialize device state and return artifact locations.
 - The broker keeps raw device control inside the worker process.
 
+## Standalone tool mode
+
+The broker is an independent local service. Agents and test runners do not need code changes in the
+app bundle. They submit a job to the broker, and the broker invokes `agent-device`, E2E, or Argent
+behind the exclusive device lock.
+
+Build and run the standalone executable:
+
+```bash
+pnpm build
+node dist/cli.js
+```
+
+The package also exposes a `mobile-test-broker` binary after installation or linking. HTTP clients
+can use the localhost API, while agent integrations can use MCP.
+
 ## MCP mode
 
 The broker can run as a local MCP server for a coding agent:
 
 ```bash
-pnpm exec tsx src/cli.ts --mcp
+pnpm broker:mcp
 ```
 
 The MCP tools are `submit_mobile_test`, `get_mobile_test_status`, `cancel_mobile_test`, and `list_mobile_tests`. MCP submission is asynchronous. The agent can keep working and query the job later.

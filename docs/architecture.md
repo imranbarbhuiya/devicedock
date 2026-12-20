@@ -30,6 +30,8 @@ The first implementation uses child-process boundaries. This keeps the broker in
 
 MCP is a local stdio entry point for coding agents. HTTP remains available for scripts and dashboards. Both surfaces submit the same queue records and share the same resource locks.
 
+This makes the broker a separate tool rather than a feature embedded in one runner. `agent-device`, E2E, and Argent remain replaceable process adapters. A future adapter can implement `TestAdapter` without changing the queue or either client protocol.
+
 ## Security boundary
 
 The broker binds to loopback. Job requests contain adapter data, app identifiers, device selectors, and test paths. They do not contain arbitrary shell commands. The worker owns command construction and the device session. Authentication and MCP transport are later milestones before exposing the service beyond the local user.

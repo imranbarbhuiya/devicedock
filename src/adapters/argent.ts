@@ -27,6 +27,7 @@ export class ArgentAdapter implements TestAdapter {
         signal,
         artifactDir,
         env: { ARGENT_SESSION: session },
+        killProcessGroup: true,
       },
     );
     assertSuccessful(result, 'argent diagnostic');

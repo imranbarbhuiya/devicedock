@@ -7,6 +7,7 @@ export interface ProcessRunOptions {
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
   artifactDir?: string;
+  killProcessGroup?: boolean;
 }
 
 export interface ProcessResult {
@@ -37,6 +38,7 @@ export class ChildProcessRunner implements ProcessRunner {
         cwd: options.cwd,
         env: { ...process.env, ...options.env },
         stdio: ['ignore', 'pipe', 'pipe'],
+        detached: options.killProcessGroup === true,
       });
 
       let stdout = '';
@@ -55,8 +57,19 @@ export class ChildProcessRunner implements ProcessRunner {
       });
 
       if (options.signal) {
-        if (options.signal.aborted) child.kill('SIGTERM');
-        else options.signal.addEventListener('abort', () => child.kill('SIGTERM'), { once: true });
+        const terminate = () => {
+          if (options.killProcessGroup && child.pid) {
+            try {
+              process.kill(-child.pid, 'SIGTERM');
+              return;
+            } catch {
+              // The group may have exited between the abort and the signal.
+            }
+          }
+          child.kill('SIGTERM');
+        };
+        if (options.signal.aborted) terminate();
+        else options.signal.addEventListener('abort', terminate, { once: true });
       }
     });
   }

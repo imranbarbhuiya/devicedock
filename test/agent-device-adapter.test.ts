@@ -58,4 +58,25 @@ describe('AgentDeviceAdapter', () => {
 
     expect(processRunner.calls[1]).toContain('close');
   });
+
+  it('lets replay scripts infer platform from the selected device', async () => {
+    const processRunner = runner();
+    await new AgentDeviceAdapter().run({
+      job: { ...job, replayFile: new URL('./fixtures/replay.ad', import.meta.url).pathname },
+      artifactDir: '/tmp/job-1',
+      signal: new AbortController().signal,
+      processRunner,
+    });
+
+    expect(processRunner.calls[0]).toEqual([
+      'agent-device',
+      'replay',
+      '/tmp/job-1/broker-replay.ad',
+      '--udid',
+      'sim-1',
+      '--session',
+      'mobile-test-broker-sim-1',
+    ]);
+    expect(processRunner.calls[1]).toContain('close');
+  });
 });

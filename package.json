@@ -3,12 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "mobile-test-broker": "dist/cli.js"
+  },
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli.ts",
+    "broker": "tsx src/cli.ts",
+    "broker:mcp": "tsx src/cli.ts --mcp",
     "start": "node dist/cli.js",
     "test": "vitest run",
     "test:watch": "vitest",
