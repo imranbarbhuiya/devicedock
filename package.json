@@ -1,6 +1,6 @@
 {
 	"name": "devicedock",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"private": false,
 	"description": "Standalone local mobile-device test broker and adapter runtime for agents, test runners, and automation tools.",
 	"keywords": [

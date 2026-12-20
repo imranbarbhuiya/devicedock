@@ -71,6 +71,17 @@ bun test
 bun run build
 ```
 
+## Automated publishing
+
+Release publishing runs in GitHub Actions through npm trusted publishing. The workflow uses Bun for installation, formatting, linting, typechecking, tests, and builds. npm uses GitHub's short-lived OIDC identity, so no npm publish token is stored in the repository.
+
+After updating the version in `package.json`, create and push a matching tag.
+
+```bash
+git tag v0.2.1
+git push origin v0.2.1
+```
+
 ## Working principles
 
 - One worker owns a device claim at a time.
