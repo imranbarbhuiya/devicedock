@@ -61,7 +61,7 @@ Build and run the standalone executable:
 
 ```bash
 pnpm build
-node dist/cli.js
+node dist/src/cli.js
 ```
 
 The package also exposes a `mobile-test-broker` binary after installation or linking. HTTP clients

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "mobile-test-broker": "dist/cli.js"
+    "mobile-test-broker": "dist/src/cli.js"
   },
   "engines": {
     "node": ">=22.12"
@@ -14,7 +14,7 @@
     "dev": "tsx src/cli.ts",
     "broker": "tsx src/cli.ts",
     "broker:mcp": "tsx src/cli.ts --mcp",
-    "start": "node dist/cli.js",
+    "start": "node dist/src/cli.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit"
