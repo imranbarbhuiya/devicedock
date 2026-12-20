@@ -11,6 +11,9 @@ importers:
       '@e2e-dev/mobile':
         specifier: ^0.13.1
         version: 0.13.1(@e2e-dev/core@0.26.1)(e2e@0.26.1)
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.3
+        version: 1.32.3(zod@4.6.7)
       '@swmansion/argent':
         specifier: ^0.39.0
         version: 0.39.0(zod@4.6.7)

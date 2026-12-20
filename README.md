@@ -48,5 +48,15 @@ pnpm build
 - One worker owns a device claim at a time.
 - Agents receive a job ID instead of waiting on the simulator.
 - Host-only tests remain parallel.
-- UI jobs reset app state and return artifacts.
-- The broker exposes semantic test operations and keeps raw device control inside the worker.
+- UI jobs serialize device state and return artifact locations.
+- The broker keeps raw device control inside the worker process.
+
+## MCP mode
+
+The broker can run as a local MCP server for a coding agent:
+
+```bash
+pnpm exec tsx src/cli.ts --mcp
+```
+
+The MCP tools are `submit_mobile_test`, `get_mobile_test_status`, `cancel_mobile_test`, and `list_mobile_tests`. MCP submission is asynchronous. The agent can keep working and query the job later.

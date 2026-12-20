@@ -10,7 +10,7 @@ Allow several coding agents to request mobile-app verification against one local
 2. Submit jobs through a local API.
 3. Execute one UI job at a time on the claimed device.
 4. Return status, logs, screenshots, and test results by job ID.
-5. Release the claim and restore a known state after success or failure.
+5. Release the claim and close the session after success or failure. State reset hooks are a follow-up milestone.
 
 ## Job kinds
 

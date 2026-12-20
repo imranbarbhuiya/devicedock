@@ -30,6 +30,8 @@ export class E2EAdapter implements TestAdapter {
           AGENT_DEVICE_SESSION: session,
           MOBILE_TEST_BROKER_DEVICE: job.device?.id,
           MOBILE_TEST_BROKER_PLATFORM: job.device?.platform,
+          MOBILE_TEST_BROKER_APP: job.app?.id,
+          MOBILE_TEST_BROKER_ARTIFACT_DIR: artifactDir,
         },
       },
     );

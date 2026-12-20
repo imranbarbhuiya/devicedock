@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@e2e-dev/mobile": "^0.13.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@swmansion/argent": "^0.39.0",
     "agent-device": "^0.22.7",
     "e2e": "^0.26.1",
