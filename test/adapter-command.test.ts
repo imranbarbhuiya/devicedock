@@ -1,6 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 
 import { ArgentAdapter } from '../src/adapters/argent.js';
+import { createCommandAdapter } from '../src/adapters/command.js';
 import { E2EAdapter } from '../src/adapters/e2e.js';
 
 import type { ProcessResult, ProcessRunner } from '../src/process.js';
@@ -111,5 +112,26 @@ describe('external adapter command boundaries', () => {
 			args: ['run', 'network', '--once'],
 		});
 		expect(processRunner.calls[0]!.env).toMatchObject({ ARGENT_SESSION: 'devicedock-emulator-5554' });
+	});
+
+	it('supports a custom configured executable without changing the queue', async () => {
+		const processRunner = runner();
+		const adapter = createCommandAdapter({
+			name: 'my-runner',
+			executable: 'my-runner',
+			buildArgs: (job) => ['run', job.testFile ?? '', '--device', job.device?.id ?? ''],
+		});
+
+		await adapter.run({
+			job: { ...baseJob, adapter: 'my-runner' },
+			artifactDir: '/tmp/job-custom',
+			signal: new AbortController().signal,
+			processRunner,
+		});
+
+		expect(processRunner.calls[0]!).toMatchObject({
+			command: 'my-runner',
+			args: ['run', 'tests/login.e2e.ts', '--device', 'emulator-5554'],
+		});
 	});
 });

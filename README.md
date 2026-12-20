@@ -1,10 +1,12 @@
 # DeviceDock
 
-A proof of concept for letting multiple coding agents submit mobile-app test jobs through one shared iOS simulator or Android emulator.
+DeviceDock is a standalone local mobile-device test broker and adapter runtime. It lets agents, test runners, CI helpers, and custom automation clients share one iOS simulator or Android emulator.
 
-The broker keeps device-mutating UI work exclusive while allowing agents to submit jobs asynchronously and continue coding. It is designed to reuse existing device and test tooling instead of replacing it.
+The broker keeps device-mutating work exclusive while clients submit jobs asynchronously. DeviceDock owns reservations, scheduling, cancellation, artifacts, and the HTTP or MCP interface. The selected adapter owns the test runner or debugging tool.
 
-## Planned adapters
+## Integration examples
+
+The repository includes reference adapters for common mobile workflows. These integrations are optional, and DeviceDock can load any adapter that implements the exported `TestAdapter` contract or any configured executable adapter. DeviceDock does not install a specific runner for you. Each integration can be installed and versioned by the project that uses it.
 
 - `agent-device` for device sessions, claims, transport, screenshots, logs, and cleanup
 - `@e2e-dev/mobile` for repeatable mobile flows, assertions, replay, and reports
@@ -12,7 +14,7 @@ The broker keeps device-mutating UI work exclusive while allowing agents to subm
 
 ## Current status
 
-The first broker slice is working locally. It includes an in-memory job queue, per-device serialization, host-job parallelism, HTTP submission and status endpoints, and process adapters for agent-device, E2E, and Argent.
+The first broker slice is working locally. It includes an in-memory job queue, per-device serialization, host-job parallelism, HTTP submission and status endpoints, and process adapters that can be extended without changing the queue.
 
 ## Run it
 
@@ -35,6 +37,32 @@ curl -X POST http://127.0.0.1:47831/jobs \
 
 The API currently exposes `GET /health`, `GET /jobs`, `POST /jobs`, `GET /jobs/:id`, and `POST /jobs/:id/cancel`.
 
+## Add an integration
+
+DeviceDock accepts adapters by name. The default service includes the reference adapters above. A configuration file can add a custom adapter without modifying DeviceDock core.
+
+```ts
+import { createCommandAdapter } from 'devicedock';
+
+export default {
+	adapters: [
+		createCommandAdapter({
+			name: 'my-runner',
+			executable: 'my-runner',
+			buildArgs: (job) => ['run', job.testFile ?? ''],
+		}),
+	],
+};
+```
+
+Run DeviceDock with the configuration file.
+
+```bash
+bun run dev -- --config ./devicedock.config.ts
+```
+
+Configured executables and argument builders are trusted local configuration. Job requests never contain arbitrary shell commands.
+
 ## Verify the project
 
 ```bash
@@ -54,8 +82,8 @@ bun run build
 ## Standalone tool mode
 
 The broker is an independent local service. Agents and test runners do not need code changes in the
-app bundle. They submit a job to the broker, and the broker invokes `agent-device`, E2E, or Argent
-behind the exclusive device lock.
+app bundle. They submit a job to the broker, and the broker invokes the selected adapter behind the
+exclusive device lock.
 
 Build and run the standalone executable:
 

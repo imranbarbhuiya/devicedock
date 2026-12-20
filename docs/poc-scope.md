@@ -6,7 +6,7 @@ Allow several coding agents to request mobile-app verification against one local
 
 ## First milestone
 
-1. Start one device worker with an `agent-device` session.
+1. Start one device worker with a registered device-session adapter.
 2. Submit jobs through a local API.
 3. Execute one UI job at a time on the claimed device.
 4. Return status, logs, screenshots, and test results by job ID.
@@ -17,7 +17,7 @@ Allow several coding agents to request mobile-app verification against one local
 - `host` runs without a device and is eligible for parallel execution.
 - `semantic` uses an app test adapter where available.
 - `ui` requires the exclusive device worker.
-- `diagnostic` invokes Argent after a failed or explicitly requested run.
+- `diagnostic` invokes a registered diagnostic adapter after a failed or explicitly requested run.
 
 ## Out of scope for the first milestone
 

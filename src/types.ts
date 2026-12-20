@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const platformSchema = z.enum(['ios', 'android']);
 export const jobKindSchema = z.enum(['host', 'semantic', 'ui', 'diagnostic']);
-export const adapterNameSchema = z.enum(['fake', 'agent-device', 'e2e', 'argent']);
+export const adapterNameSchema = z.string().min(1);
 
 export type Platform = z.infer<typeof platformSchema>;
 export type JobKind = z.infer<typeof jobKindSchema>;
@@ -39,6 +39,7 @@ export const jobRequestSchema = z.object({
 		.max(60 * 60 * 1_000)
 		.optional(),
 	metadata: z.record(z.string(), z.string()).optional(),
+	parameters: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type JobRequest = z.infer<typeof jobRequestSchema>;
