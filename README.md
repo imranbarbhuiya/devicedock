@@ -12,7 +12,36 @@ The broker keeps device-mutating UI work exclusive while allowing agents to subm
 
 ## Current status
 
-Project scaffold created. The first milestone will prove one shared device worker, asynchronous job submission, deterministic cleanup, and E2E execution.
+The first broker slice is working locally. It includes an in-memory job queue, per-device serialization, host-job parallelism, HTTP submission and status endpoints, and process adapters for agent-device, E2E, and Argent.
+
+## Run it
+
+Requirements are Node 22.12 or later and pnpm.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+The service binds to `127.0.0.1:47831` by default. Set `PORT` to change it.
+
+Submit a fake smoke job while the service is running:
+
+```bash
+curl -X POST http://127.0.0.1:47831/jobs \
+  -H 'content-type: application/json' \
+  -d '{"adapter":"fake","kind":"ui","device":{"platform":"ios","id":"sim-1"}}'
+```
+
+The API currently exposes `GET /health`, `GET /jobs`, `POST /jobs`, `GET /jobs/:id`, and `POST /jobs/:id/cancel`.
+
+## Verify the project
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
 ## Working principles
 

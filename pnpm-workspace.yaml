@@ -1,0 +1,7 @@
+allowBuilds:
+  '@fails-components/webtransport-transport-http3-quiche': true
+  esbuild: true
+  node-pty: true
+  tree-sitter: true
+  tree-sitter-javascript: true
+  tree-sitter-typescript: true
