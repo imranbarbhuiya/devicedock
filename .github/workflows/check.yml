@@ -32,6 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        attempt: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -64,9 +65,14 @@ jobs:
       - run: node dist/src/cli.js setup android
       - run: bun test/e2e/android.ts
         timeout-minutes: 15
-      - name: Show the emulator's log
-        if: failure() || cancelled()
-        run: tail -n 60 ~/.devicedock/android/state-47940/*.log ~/.devicedock/broker.log || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-${{ matrix.os }}-${{ matrix.attempt }}
+          path: |
+            ~/.devicedock/broker.log
+            ~/.devicedock/android/state-47940/*.log
+            ~/.devicedock/android/state-47940/logs/
 
   metro:
     strategy:

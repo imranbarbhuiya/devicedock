@@ -1,6 +1,6 @@
 # DeviceDock
 
-DeviceDock lets many coding agents test a mobile app on one Mac at the same time.
+DeviceDock lets many coding agents test a mobile app on one computer at the same time.
 
 - **App sessions** give each agent its own running copy of an iOS or Android app, with its own data, sign-in and Metro server. iOS copies need no simulator. Android copies share one emulator, each on a screen of its own.
 - **The job queue** shares one iOS simulator or Android emulator for tests that need all of it. Jobs take turns on it.
@@ -41,8 +41,9 @@ App extensions other than widgets still need a simulator or a device.
 
 ### Android
 
-You need the Android SDK with an emulator image of Android 14 or later, and a JDK. Android Studio brings all of it, and `setup android` says what is missing. DeviceDock runs an emulator of its own and leaves yours alone. It starts with the first copy and ends with the last. Tested on macOS so far.
+You need the Android SDK with an emulator image of Android 14 or later, and a JDK. Android Studio brings all of it, and `setup android` says what is missing. DeviceDock runs an emulator of its own and leaves yours alone. It starts with the first copy and ends with the last.
 
+- **It runs on macOS, Windows and Linux.** The emulator needs hardware acceleration: on Windows turn on Windows Hypervisor Platform, on Linux get access to `/dev/kvm`. On a machine without a graphics card, set `DEVICEDOCK_ANDROID_GPU=swiftshader`.
 - **Name the ports of your backend.** At `localhost`, an app in the emulator reaches only Metro and the ports you give with `--port`. `10.0.2.2` works as in any emulator.
 - **A copy has another application ID and signature**, because Android installs an app once per ID. Services that check those, such as Google Maps, Google Sign-In and push messages, may refuse it. Test them on a device or through the job queue.
 - **Memory.** The emulator gets a third of your computer's, at most 12 GB. Expect 1.5 GB for Android and up to 1 GB for each copy of a large app. `DEVICEDOCK_ANDROID_MEMORY` sets another amount, in MB.

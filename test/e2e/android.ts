@@ -1,6 +1,7 @@
 /** Drives two copies of a small app at once in a real emulator, through the built command. Run `bun run build` first. */
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +56,25 @@ async function run(name: string, script: string): Promise<unknown> {
 	return result.value;
 }
 
+/** What Android did is the only way to tell why a check failed on a machine that is gone afterwards. */
+async function keepAndroidLog(): Promise<void> {
+	const state = join(homedir(), '.devicedock', 'android', `state-${PORT}`);
+	const { port, adbPort } = JSON.parse(await readFile(join(state, 'emulator.json'), 'utf8')) as {
+		port: number;
+		adbPort: number;
+	};
+	const { adb } = await findSdk(runner);
+	const logcat = spawn(
+		adb,
+		['-s', `emulator-${port}`, 'logcat', '-d', '-b', 'events,system,main,crash', '-v', 'time'],
+		{
+			env: { ...process.env, ANDROID_ADB_SERVER_PORT: String(adbPort) },
+			stdio: ['ignore', 'pipe', 'inherit'],
+		},
+	);
+	await writeFile(join(state, 'logs', 'android.log'), logcat.stdout);
+}
+
 try {
 	const app = await buildApp();
 	await open(app);
@@ -75,6 +95,7 @@ try {
 	const attempt = await client.run('alice', { script: files });
 	if (attempt.ok) throw new Error('A script could read files');
 
+	await keepAndroidLog();
 	const stopping = Date.now();
 	await client.shutdown();
 	console.log(`Stopped after ${Math.round((Date.now() - stopping) / 1_000)} s`);
@@ -83,6 +104,9 @@ try {
 		await run(name, `await expect(app.getByText('Saved:')).toHaveText('Saved: ${name}')`);
 	}
 	console.log('Both kept their data');
+} catch (error) {
+	await keepAndroidLog();
+	throw error;
 } finally {
 	await client.shutdown();
 	await rm(folder, { recursive: true, force: true });

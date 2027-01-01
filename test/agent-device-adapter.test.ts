@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { AgentDeviceAdapter } from '../src/adapters/agent-device.js';
@@ -74,7 +75,7 @@ describe('AgentDeviceAdapter', () => {
 		expect(processRunner.calls[0]).toEqual([
 			'agent-device',
 			'replay',
-			'/tmp/job-1/broker-replay.ad',
+			join('/tmp/job-1', 'broker-replay.ad'),
 			'--udid',
 			'sim-1',
 			'--session',

@@ -129,6 +129,8 @@ public final class Driver {
           answer.put("value", answer(new JSONObject(line)));
         } catch (Throwable error) {
           Throwable cause = error instanceof InvocationTargetException ? error.getCause() : error;
+          // Those of the driver itself say all there is to know.
+          if (!(cause instanceof IllegalStateException)) cause.printStackTrace();
           answer.put("error", cause.getMessage() == null ? cause.toString() : cause.getMessage());
         }
         writer.write(answer.toString());
