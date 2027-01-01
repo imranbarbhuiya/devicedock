@@ -1,15 +1,22 @@
 # DeviceDock
 
-DeviceDock lets many coding agents test a mobile app on one computer at the same time.
+DeviceDock lets many coding agents test a mobile app on one computer at the same time. Nobody waits for the simulator, and you don't need one per agent.
 
 - **App sessions** give each agent its own running copy of an iOS or Android app, with its own data, sign-in and Metro server. iOS copies need no simulator. Android copies share one emulator, each on a screen of its own.
 - **The job queue** shares one iOS simulator or Android emulator for tests that need all of it. Jobs take turns on it.
+
+| App sessions | macOS              | Windows | Linux |
+| ------------ | ------------------ | ------- | ----- |
+| Android      | yes                | yes     | yes   |
+| iOS          | with Apple silicon | no      | no    |
+
+You need Node.js 22.12 or later.
 
 ## App sessions
 
 ```bash
 npm install --global devicedock
-devicedock setup            # for iOS
+devicedock setup            # for iOS, on a Mac
 devicedock setup android    # for Android
 ```
 
@@ -33,9 +40,11 @@ The app is an Expo development build: an `.app` for the simulator, the `.ipa` of
 
 Scripts are JavaScript with an API modeled on Playwright's. [docs/scripts.md](docs/scripts.md) has what works on both platforms.
 
+If a Windows shell changes the quotes in a script, save it to a file and pass that on: `type tap.js | devicedock run alice -`.
+
 ### iOS
 
-You need a Mac with Apple silicon, Xcode with an iOS Simulator runtime, and Node.js 22.12 or later. `setup` downloads [SkyRoom](https://github.com/Tabonx/SimRun) at a tested commit and builds it into `~/.devicedock`. SkyRoom runs an iOS app as a Mac process with the simulator's own UIKit. It is experimental, so check on a simulator or a device before you ship. Apps are confined: they can't read your files and don't get your shell's variables. They can use the network.
+You need a Mac with Apple silicon and Xcode with an iOS Simulator runtime. `setup` downloads [SkyRoom](https://github.com/Tabonx/SimRun) at a tested commit and builds it into `~/.devicedock`. SkyRoom runs an iOS app as a Mac process with the simulator's own UIKit. It is experimental, so check on a simulator or a device before you ship. Apps are confined: they can't read your files and don't get your shell's variables. They can use the network.
 
 App extensions other than widgets still need a simulator or a device.
 
@@ -59,28 +68,9 @@ The tools are `open_app_session`, `get_app_session`, `run_in_app_session`, `scre
 
 ## Job queue
 
-The queue keeps device-mutating work exclusive while clients submit jobs asynchronously. DeviceDock owns reservations, scheduling, cancellation, artifacts, and the HTTP or MCP interface. The selected adapter owns the test runner or debugging tool.
+Some tests need a whole device: system dialogs, push messages, or a test runner you already have. Submit them as jobs. You get a job ID at once, one job at a time has the device, and the result comes with its logs and screenshots.
 
-## Integration examples
-
-The repository includes reference adapters for common mobile workflows. These integrations are optional, and DeviceDock can load any adapter that implements the exported `TestAdapter` contract or any configured executable adapter. DeviceDock does not install a specific runner for you. Each integration can be installed and versioned by the project that uses it.
-
-- `agent-device` for device sessions, claims, transport, screenshots, logs, and cleanup
-- `@e2e-dev/mobile` for repeatable mobile flows, assertions, replay, and reports
-- Argent for optional debugging, profiling, React Native inspection, and network diagnostics
-
-## Run it
-
-Requirements are Bun 1.5 or later.
-
-```bash
-bun install
-bun run dev
-```
-
-The service binds to `127.0.0.1:47831` by default. Set `DEVICEDOCK_PORT` to change it.
-
-Submit a fake smoke job while the service is running:
+`devicedock` starts the broker at `127.0.0.1:47831`. `DEVICEDOCK_PORT` sets another port. This sends it a job that needs no device:
 
 ```bash
 curl -X POST http://127.0.0.1:47831/jobs \
@@ -88,11 +78,17 @@ curl -X POST http://127.0.0.1:47831/jobs \
   -d '{"adapter":"fake","kind":"ui","device":{"platform":"ios","id":"sim-1"}}'
 ```
 
-The API currently exposes `GET /health`, `GET /jobs`, `POST /jobs`, `GET /jobs/:id`, and `POST /jobs/:id/cancel`.
+The API has `GET /health`, `GET /jobs`, `POST /jobs`, `GET /jobs/:id` and `POST /jobs/:id/cancel`. Agents can use the MCP tools `submit_mobile_test`, `get_mobile_test_status`, `cancel_mobile_test` and `list_mobile_tests` from the same MCP server as above.
 
-## Add an integration
+### Adapters
 
-DeviceDock accepts adapters by name. The default service includes the reference adapters above. A configuration file can add a custom adapter without modifying DeviceDock core.
+An adapter runs the job with a tool that your project installs. DeviceDock brings three, and none is required:
+
+- `agent-device` for device sessions, screenshots and logs
+- `@e2e-dev/mobile` for repeatable flows, assertions and reports
+- Argent for debugging, profiling and network inspection
+
+Add your own in a configuration file, and start the broker with `devicedock --config ./devicedock.config.ts`:
 
 ```ts
 import { createCommandAdapter } from 'devicedock';
@@ -108,70 +104,11 @@ export default {
 };
 ```
 
-Run DeviceDock with the configuration file.
+The configuration is trusted. Jobs can't contain shell commands.
 
-```bash
-bun run dev -- --config ./devicedock.config.ts
-```
+### Running a project's E2E tests
 
-Configured executables and argument builders are trusted local configuration. Job requests never contain arbitrary shell commands.
-
-## Verify the project
-
-```bash
-bun run typecheck
-bun test
-bun run build
-```
-
-## Automated publishing
-
-Release publishing runs in GitHub Actions through npm trusted publishing. The workflow uses Bun for installation, formatting, linting, typechecking, tests, and builds. npm uses GitHub's short-lived OIDC identity, so no npm publish token is stored in the repository.
-
-After updating the version in `package.json`, create and push a matching tag.
-
-```bash
-git tag v0.5.0
-git push origin v0.5.0
-```
-
-## Working principles
-
-- One worker owns a device claim at a time.
-- Agents receive a job ID instead of waiting on the simulator.
-- Host-only tests remain parallel.
-- UI jobs serialize device state and return artifact locations.
-- The broker keeps raw device control inside the worker process.
-
-## Standalone tool mode
-
-The broker is an independent local service. Agents and test runners do not need code changes in the
-app bundle. They submit a job to the broker, and the broker invokes the selected adapter behind the
-exclusive device lock.
-
-Build and run the standalone executable:
-
-```bash
-bun run build
-bun run start
-```
-
-The package exposes a `devicedock` binary after installation or linking. HTTP clients
-can use the localhost API, while agent integrations can use MCP.
-
-## MCP mode
-
-The broker can run as a local MCP server for a coding agent:
-
-```bash
-bun run broker:mcp
-```
-
-The broker exposes the MCP tools `submit_mobile_test`, `get_mobile_test_status`, `cancel_mobile_test`, and `list_mobile_tests`. MCP submission is asynchronous. The agent can keep working and query the job later.
-
-## Project working directory
-
-E2E jobs can set `cwd` to the project root. This lets the broker run a projectâ€™s existing E2E config without copying the app or changing its bundle.
+`cwd` is the project's folder, so its own E2E configuration applies. If that has more than one platform, `e2eTarget` picks one.
 
 ```json
 {
@@ -184,4 +121,17 @@ E2E jobs can set `cwd` to the project root. This lets the broker run a projectâ€
 }
 ```
 
-Set `e2eTarget` for projects whose config enables more than one platform. The broker passes that target to E2E so an Android job does not inspect an iOS simulator or a web target.
+## Development
+
+You need Bun 1.5 or later. [docs/architecture.md](docs/architecture.md) explains how it works.
+
+```bash
+bun install
+bun run dev
+bun run typecheck
+bun test
+bun run build
+bun test/e2e/android.ts    # two copies in a real emulator
+```
+
+To release, set the version in `package.json` and `src/mcp.ts`, then push a matching tag such as `v0.5.0`. GitHub Actions checks the package and publishes it through npm trusted publishing.
