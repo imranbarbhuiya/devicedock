@@ -7,7 +7,8 @@ interface Commands {
 	open: { request: { name: string; width: number; height: number; density: number }; value: number };
 	close: { request: { display: number }; value: true };
 	tree: { request: { display: number; all: boolean }; value: RawWindow[] };
-	bounds: { request: { display: number; ref: number }; value: RawNode['bounds'] };
+	/** Null when the element has gone. */
+	bounds: { request: { display: number; ref: number }; value: RawNode['bounds'] | null };
 	gesture: { request: { display: number; path: [x: number, y: number, atMs: number][] }; value: true };
 	key: { request: { display: number; code: number; meta?: number }; value: true };
 	setText: { request: { display: number; ref: number; text: string }; value: boolean };

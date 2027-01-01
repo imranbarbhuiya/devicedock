@@ -40,6 +40,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -57,6 +58,7 @@ public final class Driver {
   private static final int INJECT_ASYNC = 0;
   private static final int INJECT_WAIT_FOR_FINISH = 2;
   private static final int MOVE_INTERVAL_MS = 10;
+  private static final int MAX_TRIES = 5;
 
   /** Each call into the app waits for its main thread, so one brings the next 50 nodes in the order they are read. */
   private static final int PREFETCH =
@@ -153,9 +155,10 @@ public final class Driver {
         screen.close();
         return true;
       case "tree":
-        return screen.tree(request.optBoolean("all"));
+        return ask(() -> screen.tree(request.optBoolean("all")));
       case "bounds":
-        return bounds(screen.node(request.getInt("ref")));
+        AccessibilityNodeInfo element = screen.find(request.getInt("ref"));
+        return element == null ? JSONObject.NULL : bounds(element);
       case "gesture":
         return screen.gesture(request.getJSONArray("path"));
       case "key":
@@ -198,6 +201,21 @@ public final class Driver {
     Bundle bundle = new Bundle();
     bundle.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
     return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, bundle);
+  }
+
+  /**
+   * Asks an app something that changes nothing. Android's client for this loses an answer now and then, and fails with a
+   * NullPointerException of its own.
+   */
+  private static <Answer> Answer ask(Callable<Answer> question) throws Exception {
+    for (int tries = 1; ; tries++) {
+      try {
+        return question.call();
+      } catch (NullPointerException error) {
+        if (tries == MAX_TRIES) throw error;
+        Thread.sleep(20);
+      }
+    }
   }
 
   /** One session's display. */
@@ -328,7 +346,7 @@ public final class Driver {
           key(point == '\n' ? KeyEvent.KEYCODE_ENTER : KeyEvent.KEYCODE_TAB, 0);
           continue;
         }
-        AccessibilityNodeInfo field = focused();
+        AccessibilityNodeInfo field = ask(this::focused);
         if (field == null) throw new IllegalStateException("No text field has focus");
         String current = field.isShowingHintText() || field.getText() == null ? "" : field.getText().toString();
         if (field.isPassword()) {
@@ -354,10 +372,16 @@ public final class Driver {
       return null;
     }
 
-    synchronized AccessibilityNodeInfo node(int ref) {
-      AccessibilityNodeInfo node = nodes.get(ref);
-      if (node == null || !node.refresh()) throw new IllegalStateException("The element is gone");
+    AccessibilityNodeInfo node(int ref) throws Exception {
+      AccessibilityNodeInfo node = find(ref);
+      if (node == null) throw new IllegalStateException("The element is gone");
       return node;
+    }
+
+    /** Null when the element has gone. */
+    synchronized AccessibilityNodeInfo find(int ref) throws Exception {
+      AccessibilityNodeInfo node = nodes.get(ref);
+      return node != null && ask(node::refresh) ? node : null;
     }
 
     private List<AccessibilityWindowInfo> windows() {

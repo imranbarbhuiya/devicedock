@@ -41,16 +41,20 @@ function boundsOf(windows: readonly RawWindow[], ref: unknown): RawNode['bounds'
 
 type Request = Record<string, unknown> & { command: string };
 
-/** An app that is as it was given, until `answer` changes it. */
-async function startDriver(windows: () => RawWindow[], answer: (request: Request) => void = () => {}): Promise<number> {
+/** An app that is as it was given, until `answer` changes it or gives something else. */
+async function startDriver(
+	windows: () => RawWindow[],
+	answer: (request: Request) => unknown = () => undefined,
+): Promise<number> {
 	let last: RawWindow[] = [];
 	const server = createServer((socket) => {
 		socket.on('error', () => {});
 		createInterface({ input: socket }).on('line', (line) => {
 			const request = JSON.parse(line) as Request;
-			answer(request);
+			const given = answer(request);
 			if (request.command === 'tree') last = windows();
-			const value = { tree: last, bounds: boundsOf(last, request.ref) }[request.command] ?? true;
+			const usual = { tree: last, bounds: boundsOf(last, request.ref) }[request.command] ?? true;
+			const value = given === undefined ? usual : given;
 			socket.write(`${JSON.stringify({ value })}\n`);
 		});
 	});
@@ -61,7 +65,7 @@ async function startDriver(windows: () => RawWindow[], answer: (request: Request
 	return (server.address() as AddressInfo).port;
 }
 
-async function startApp(windows: () => RawWindow[], answer?: (request: Request) => void): Promise<App> {
+async function startApp(windows: () => RawWindow[], answer?: (request: Request) => unknown): Promise<App> {
 	const driver = await DriverClient.connect(await startDriver(windows, answer));
 	cleanups.push(() => driver.close());
 	const app = new App(driver, 2, 2, { width: 400, height: 800 });
@@ -145,6 +149,28 @@ describe('Android script API', () => {
 			[
 				[200, 300, 0],
 				[200, 300, 50],
+			],
+		]);
+	});
+
+	test('taps the new element when the app replaces the one it found', async () => {
+		let button = node([0, 0, 100, 100], { ...BUTTON, text: 'Save' });
+		const taps: unknown[] = [];
+		const app = await startApp(
+			() => screenOf(button),
+			({ command, path, ref }) => {
+				if (command === 'gesture') taps.push(path);
+				if (command !== 'bounds' || ref !== 1) return undefined;
+				button = node([0, 200, 100, 300], { ...BUTTON, text: 'Save' });
+				return null;
+			},
+		);
+		button = { ...button, ref: 1 };
+		await app.getByRole('button', { name: 'Save' }).tap();
+		expect(taps).toEqual([
+			[
+				[50, 250, 0],
+				[50, 250, 50],
 			],
 		]);
 	});

@@ -19,6 +19,7 @@ import type { ScriptResult } from '../types.js';
 import type { ScriptJob } from './script-main.js';
 
 const START_TIMEOUT_MS = 20_000;
+const OVERLAYS_TIMEOUT_MS = 120_000;
 
 /** Expo's welcome sheet, its menu and its floating button would cover the app. */
 const DEV_MENU_OFF = '&disableOnboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1';
@@ -242,6 +243,7 @@ export class AndroidHost implements AppHost {
 		assertSuccessful(result, `Installing ${id}`);
 		await writeFile(`${this.installedFile}.partial`, JSON.stringify({ ...installed, [id]: apk.key }));
 		await rename(`${this.installedFile}.partial`, this.installedFile);
+		await waitForOverlays(adb, id, signal);
 	}
 
 	private async readInstalled(): Promise<Record<string, string>> {
@@ -289,6 +291,20 @@ async function userId({ adb }: RunningEmulator, id: string): Promise<string> {
 		.find((match) => match?.[1] === id)?.[2];
 	if (!uid) throw new Error(`${id} is not installed`);
 	return uid;
+}
+
+/**
+ * Android gives a new app the system's overlays, such as its colors, a while after installing it. If the app runs by then,
+ * Android destroys its screen and makes a new one, and what was typed is lost. Goes on without them in the end, because an
+ * app works either way.
+ */
+async function waitForOverlays(adb: RunningEmulator['adb'], id: string, signal: AbortSignal): Promise<void> {
+	const deadline = Date.now() + OVERLAYS_TIMEOUT_MS;
+	const hasOverlays = async (app: string) =>
+		(await adb(['shell', `dumpsys package ${app}`], signal)).stdout.includes(' overlay paths:');
+	// A system image may have none at all.
+	if (!(await hasOverlays('com.android.shell'))) return;
+	while (!(await hasOverlays(id)) && Date.now() < deadline) await delay(100, undefined, { signal });
 }
 
 async function mainActivity({ adb }: RunningEmulator, id: string): Promise<string> {
