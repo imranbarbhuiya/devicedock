@@ -21,7 +21,9 @@ const DRIVER_ON_DEVICE = '/data/local/tmp/devicedock-driver.jar';
 /** Any adb server looks for emulators on the ports below these. */
 const FIRST_PORT = 5_600;
 const LAST_PORT = 5_680;
-const BOOT_TIMEOUT_MS = 240_000;
+/** The first start takes minutes on a slow machine. An emulator that ends is noticed at once. */
+const BOOT_TIMEOUT_MS = 600_000;
+const STOP_TIMEOUT_MS = 20_000;
 
 export const POINTS_PER_INCH = 160;
 /** The size of a common phone. Two pixels per point look right and take less memory than a phone's three. */
@@ -110,7 +112,8 @@ export class Emulator {
 			// Turning it off is like pulling the plug, and the apps' data has to last.
 			await run('shell', 'sync');
 			await run('emu', 'kill');
-			for (let tries = 0; tries < 100 && (await this.isOurs(state)); tries += 1) await delay(100);
+			const deadline = Date.now() + STOP_TIMEOUT_MS;
+			while (Date.now() < deadline && (await this.isOurs(state))) await delay(100);
 			if (await this.isOurs(state)) await this.kill(state.pid);
 		}
 		// An emulator that died by itself leaves its adb server.

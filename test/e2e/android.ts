@@ -75,7 +75,9 @@ try {
 	const attempt = await client.run('alice', { script: files });
 	if (attempt.ok) throw new Error('A script could read files');
 
+	const stopping = Date.now();
 	await client.shutdown();
+	console.log(`Stopped after ${Math.round((Date.now() - stopping) / 1_000)} s`);
 	await open(app);
 	for (const name of NAMES) {
 		await run(name, `await expect(app.getByText('Saved:')).toHaveText('Saved: ${name}')`);

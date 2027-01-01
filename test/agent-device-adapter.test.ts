@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 
 import { AgentDeviceAdapter } from '../src/adapters/agent-device.js';
 
@@ -64,7 +65,7 @@ describe('AgentDeviceAdapter', () => {
 	it('lets replay scripts infer platform from the selected device', async () => {
 		const processRunner = runner();
 		await new AgentDeviceAdapter().run({
-			job: { ...job, replayFile: new URL('fixtures/replay.ad', import.meta.url).pathname },
+			job: { ...job, replayFile: fileURLToPath(new URL('fixtures/replay.ad', import.meta.url)) },
 			artifactDir: '/tmp/job-1',
 			signal: new AbortController().signal,
 			processRunner,

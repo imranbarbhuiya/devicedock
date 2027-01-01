@@ -28,7 +28,7 @@ async function createProject() {
 	const binaries = join(root, 'node_modules', 'react-native', 'sdks', 'hermesc');
 	for (const platform of ['osx-bin', 'linux64-bin', 'win64-bin']) {
 		await mkdir(join(binaries, platform), { recursive: true });
-		await writeFile(join(binaries, platform, 'hermesc'), '');
+		await writeFile(join(binaries, platform, platform === 'win64-bin' ? 'hermesc.exe' : 'hermesc'), '');
 	}
 	await writeFile(join(root, 'node_modules', 'react-native', 'package.json'), '{"name":"react-native"}');
 
