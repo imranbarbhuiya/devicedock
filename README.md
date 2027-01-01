@@ -131,8 +131,8 @@ Release publishing runs in GitHub Actions through npm trusted publishing. The wo
 After updating the version in `package.json`, create and push a matching tag.
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 ## Working principles

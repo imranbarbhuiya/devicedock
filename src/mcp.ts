@@ -17,7 +17,7 @@ function toolResult(value: unknown) {
 }
 
 export function createBrokerMcpServer(queue: JobQueue, sessions?: SessionApi): McpServer {
-	const server = new McpServer({ name: 'devicedock', version: '0.4.0' });
+	const server = new McpServer({ name: 'devicedock', version: '0.5.0' });
 
 	server.registerTool(
 		'submit_mobile_test',
