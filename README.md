@@ -2,38 +2,51 @@
 
 DeviceDock lets many coding agents test a mobile app on one Mac at the same time.
 
-- **App sessions** give each agent its own running copy of an iOS app, with its own data, sign-in and Metro server. No simulator boots, so a copy takes a few hundred megabytes instead of a few gigabytes.
-- **The job queue** shares one iOS simulator or Android emulator for everything that needs a real one. Jobs take turns on it.
+- **App sessions** give each agent its own running copy of an iOS or Android app, with its own data, sign-in and Metro server. iOS copies need no simulator. Android copies share one emulator, each on a screen of its own.
+- **The job queue** shares one iOS simulator or Android emulator for tests that need all of it. Jobs take turns on it.
 
 ## App sessions
 
-You need a Mac with Apple silicon, Xcode with an iOS Simulator runtime, and Node.js 22.12 or Bun 1.5.
-
 ```bash
 npm install --global devicedock
-devicedock setup
+devicedock setup            # for iOS
+devicedock setup android    # for Android
 ```
 
-`setup` downloads [SkyRoom](https://github.com/Tabonx/SimRun) at a tested commit and builds it into `~/.devicedock`. SkyRoom runs an iOS app as a Mac process with the simulator's own UIKit. It is experimental, so check on a simulator or a device before you ship.
-
-Start Metro in your project, then open a copy and use it.
+Start Metro in your project, then open a copy and use it. Everything works the same for both platforms.
 
 ```bash
 devicedock open alice --app ./MyApp.app --metro http://127.0.0.1:8081
+devicedock open bob --app ./my-app.apk --metro http://127.0.0.1:8081 --port 3000
 devicedock snapshot alice
 devicedock run alice 'await app.getByRole("button", { name: "Sign in" }).tap()' --snapshot
 devicedock screenshot alice -o screen.png
 devicedock close alice
 ```
 
-The app is an Expo development build: an `.app` for the simulator, or the `.ipa` of a development build for a device. Without `--metro`, any iOS build that carries its own JavaScript or needs none works too.
+The app is an Expo development build: an `.app` for the simulator, the `.ipa` of a development build for a device, or an `.apk`. Without `--metro`, any build that carries its own JavaScript or needs none works too.
 
-- **Every copy is separate.** Each name has its own files, keychain and preferences, and keeps them for the next time. `--fresh` starts without them.
+- **Every copy is separate.** Each name has its own files, credentials and preferences, and keeps them for the next time. `--fresh` starts without them.
 - **Every worktree can have its own Metro.** Copies on different Metro servers run different code side by side, and Fast Refresh reaches only the copies of the worktree that was edited.
 - **The bundle is compiled once.** An app that loads a development bundle compiles all of it and keeps what that took in memory. DeviceDock does it once for all copies. A copy opened after an edit waits for a new compilation. `--no-compile` gives it the source instead, which starts sooner and uses more memory.
-- **Apps are confined.** They can't read your files, are silent and stay off your screen, and don't get your shell's variables. They can use the network.
+- **Nothing gets in your way.** Copies have no window and no sound, and the Android emulator doesn't show up in `adb devices`.
 
-Scripts are JavaScript with an API modeled on Playwright's. `~/.devicedock/skyroom/*/skills/skyroom/reference/api.md` describes all of it.
+Scripts are JavaScript with an API modeled on Playwright's. [docs/scripts.md](docs/scripts.md) has what works on both platforms.
+
+### iOS
+
+You need a Mac with Apple silicon, Xcode with an iOS Simulator runtime, and Node.js 22.12 or later. `setup` downloads [SkyRoom](https://github.com/Tabonx/SimRun) at a tested commit and builds it into `~/.devicedock`. SkyRoom runs an iOS app as a Mac process with the simulator's own UIKit. It is experimental, so check on a simulator or a device before you ship. Apps are confined: they can't read your files and don't get your shell's variables. They can use the network.
+
+App extensions other than widgets still need a simulator or a device.
+
+### Android
+
+You need the Android SDK with an emulator image of Android 14 or later, and a JDK. Android Studio brings all of it, and `setup android` says what is missing. DeviceDock runs an emulator of its own and leaves yours alone. It starts with the first copy and ends with the last. Tested on macOS so far.
+
+- **Name the ports of your backend.** At `localhost`, an app in the emulator reaches only Metro and the ports you give with `--port`. `10.0.2.2` works as in any emulator.
+- **A copy has another application ID and signature**, because Android installs an app once per ID. Services that check those, such as Google Maps, Google Sign-In and push messages, may refuse it. Test them on a device or through the job queue.
+- **Memory.** The emulator gets a third of your computer's, at most 12 GB. Expect 1.5 GB for Android and up to 1 GB for each copy of a large app. `DEVICEDOCK_ANDROID_MEMORY` sets another amount, in MB.
+- **Screen.** `--device 360x640` opens a copy with another size, in points. The default is 412x915.
 
 ### For agents
 
@@ -42,10 +55,6 @@ Scripts are JavaScript with an API modeled on Playwright's. `~/.devicedock/skyro
 ```
 
 The tools are `open_app_session`, `get_app_session`, `run_in_app_session`, `screenshot_app_session`, `close_app_session` and `list_app_sessions`. All agents and terminals share one broker, which starts with the first session. `devicedock stop` ends it and every copy.
-
-### What still needs a simulator or a device
-
-App extensions other than widgets, and a last look before release. Run those through the job queue. Android has no app sessions yet.
 
 ## Job queue
 
@@ -121,8 +130,8 @@ Release publishing runs in GitHub Actions through npm trusted publishing. The wo
 After updating the version in `package.json`, create and push a matching tag.
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 ## Working principles

@@ -25,9 +25,23 @@ terminal ─ CLI ─┘   (HTTP)        └─ app copy C ── front C ──�
 ```
 
 - `SessionManager` keeps the copies. Opening one returns at once, and clients ask until it is ready, because the first bundle of a large app takes minutes.
-- `AppHost` runs the apps. `SkyRoomHost` is the only one so far. It starts a SkyRoom server of its own, with its own socket and data, and ends it with the last copy, because its memory grows with every launch.
+- `AppHost` runs the apps of one platform. It starts with the first copy and ends with the last, because it takes memory of its own.
+- `SkyRoomHost` runs iOS apps in a SkyRoom server of its own, with its own socket and data.
+- `AndroidHost` runs Android apps in one emulator of its own. See below.
 - `MetroFront` is a small proxy, one for each copy. It puts its own address into the manifest, so the app sends everything through it, and hands out the compiled bundle. It knows that the app runs when that connects to `/hot` for Fast Refresh.
 - `BundleCompiler` runs the Hermes compiler of the project's own React Native, because bytecode of another version doesn't load. Each request asks Metro for the source first and looks its hash up, so a copy never gets an outdated bundle.
+
+### Android copies
+
+An emulator usually shows one app to one user. Three things make it serve several:
+
+- **Another application ID for each copy.** `ApkCopies` rewrites the ID in the compiled manifest and the resource table, and every name in the manifest that Android wants to be unique. It signs the result with a key of its own. The code stays as it is, so a copy takes seconds and needs no build.
+- **A display for each copy.** `Driver.java` runs in the emulator as the shell user and creates virtual displays that are trusted and have an input focus of their own. Without the second, a tap in one app takes the keyboard away from the others. Each display draws into memory, which is where screenshots come from.
+- **One driver for all.** Android allows one `UiAutomation` at a time, so the same process reads the screens and sends the touches for every copy. Text is set through accessibility, because Android drops some of the letters that are injected as keys.
+
+The emulator registers with an adb server of its own on another port. In the usual one, a second device would break every `adb` command that names none. Its main display has the scale of the copies' displays, because React Native measures text with it.
+
+Scripts run in a process of their own on the computer, one per call. Node's permission model keeps them from files and other programs.
 
 A session fails with a reason and releases what it started. After a crash of the broker, the next session ends the copies that were left.
 
@@ -46,4 +60,4 @@ This makes the broker a separate tool rather than a feature embedded in one runn
 
 ## Security boundary
 
-The broker binds to loopback. Job requests contain adapter data, app identifiers, device selectors, and test paths. They do not contain arbitrary shell commands. Requests from web pages are refused: browsers send an `Origin`, and a rebound domain shows in `Host`. Apps in sessions are confined by SkyRoom's sandbox, and requests can't turn that off. The worker owns command construction and the device session. Authentication and MCP transport are later milestones before exposing the service beyond the local user.
+The broker binds to loopback. Job requests contain adapter data, app identifiers, device selectors, and test paths. They do not contain arbitrary shell commands. Requests from web pages are refused: browsers send an `Origin`, and a rebound domain shows in `Host`. iOS apps in sessions are confined by SkyRoom's sandbox and Android apps by the emulator, and requests can't turn that off. Scripts for Android run without access to files or programs. The worker owns command construction and the device session. Authentication and MCP transport are later milestones before exposing the service beyond the local user.

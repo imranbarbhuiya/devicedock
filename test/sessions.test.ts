@@ -12,7 +12,7 @@ import { SessionClient } from '../src/sessions/client.js';
 import { SessionManager } from '../src/sessions/manager.js';
 
 import type { ProcessRunner } from '../src/process.js';
-import type { AppHost } from '../src/sessions/skyroom.js';
+import type { AppHost } from '../src/sessions/host.js';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -22,22 +22,28 @@ afterEach(async () => {
 const noProcesses: ProcessRunner = { run: () => Promise.reject(new Error('No process may run in this test')) };
 
 /** Apps that only exist as process IDs. Opening a URL does what an app's JavaScript does first. */
-function createHost(options: { loadsJavaScript?: boolean } = {}) {
+function createHost(options: { loadsJavaScript?: boolean; platform?: AppHost['platform'] } = {}) {
 	const calls: string[] = [];
-	const running = new Map<number, string>();
-	let pid = 100;
+	const running = new Map<string, string>();
+	const ports: number[][] = [];
+	const extension = options.platform === 'android' ? '.apk' : '.app';
+	let launches = 0;
 	const host: AppHost = {
+		platform: options.platform ?? 'ios',
+		accepts: (path) => path.endsWith(extension),
 		prepareApp: (app) => Promise.resolve({ app, bundleId: 'app.example', scheme: 'exp+example' }),
-		launch({ profile }) {
-			pid += 1;
-			running.set(pid, profile);
+		launch({ profile, ports: wanted }) {
+			launches += 1;
+			const id = `${options.platform ?? 'ios'}-${launches}`;
+			running.set(id, profile);
+			ports.push([...wanted]);
 			calls.push(`launch ${profile}`);
-			return Promise.resolve({ pid });
+			return Promise.resolve({ id });
 		},
 		running: () => Promise.resolve(new Set(running.keys())),
-		openUrl(_pid, url) {
-			calls.push(`open ${url.split('?')[0]}`);
-			const front = new URL(new URL(url).searchParams.get('url') ?? '');
+		openMetro(_id, scheme, metro) {
+			calls.push(`open ${scheme}`);
+			const front = new URL(metro);
 			if (options.loadsJavaScript !== false) {
 				const socket = connect(Number(front.port), front.hostname);
 				socket.on('error', () => {});
@@ -45,6 +51,7 @@ function createHost(options: { loadsJavaScript?: boolean } = {}) {
 			}
 			return Promise.resolve();
 		},
+		settle: () => Promise.resolve(),
 		evaluate: (target, script) =>
 			Promise.resolve({ ok: true, value: `${running.get(target)}: ${script}`, snapshot: 'screen' }),
 		screenshot: () => Promise.resolve(),
@@ -63,14 +70,14 @@ function createHost(options: { loadsJavaScript?: boolean } = {}) {
 			return Promise.resolve();
 		},
 	};
-	return { host, calls, running };
+	return { host, calls, running, ports };
 }
 
-async function createManager(host: AppHost, connectTimeoutMs?: number): Promise<SessionManager> {
+async function createManager(hosts: AppHost | AppHost[], connectTimeoutMs?: number): Promise<SessionManager> {
 	const folder = await mkdtemp(join(tmpdir(), 'devicedock-sessions-'));
 	cleanups.push(() => rm(folder, { recursive: true, force: true }));
 	const compiler = new BundleCompiler({ cacheDir: folder, processRunner: noProcesses });
-	const manager = new SessionManager({ host, compiler, screenshotRoot: folder, connectTimeoutMs });
+	const manager = new SessionManager({ hosts: [hosts].flat(), compiler, screenshotRoot: folder, connectTimeoutMs });
 	cleanups.push(() => manager.closeAll());
 	return manager;
 }
@@ -116,9 +123,9 @@ describe('SessionManager', () => {
 		await manager.open({ name: 'b', app: '/App.app' });
 		expect(await manager.get('a', 5_000)).toMatchObject({ status: 'ready', bundleId: 'app.example' });
 		expect(await manager.get('b', 5_000)).toMatchObject({ status: 'ready' });
-		expect(calls).toContain('open exp+example://expo-development-client/');
+		expect(calls).toContain('open exp+example');
 		const results = await Promise.all([manager.run('a', { script: 'x' }), manager.run('b', { script: 'y' })]);
-		expect(results.map(({ value }) => value)).toEqual(['devicedock-a: x', 'devicedock-b: y']);
+		expect(results.map(({ value }) => value)).toEqual(['a: x', 'b: y']);
 	});
 
 	test('refuses a name in use, and takes it again once its app has exited', async () => {
@@ -134,6 +141,23 @@ describe('SessionManager', () => {
 		expect(await manager.get('a', 5_000)).toMatchObject({ status: 'ready' });
 	});
 
+	test('gives each platform its own host, and ends one without the other', async () => {
+		const ios = createHost();
+		const android = createHost({ platform: 'android' });
+		const manager = await createManager([ios.host, android.host]);
+		const metro = await createMetro();
+		await manager.open({ name: 'a', app: '/App.app' });
+		await manager.open({ name: 'b', app: '/App.apk', metro, compile: false, ports: [3_000] });
+		expect(await manager.get('a', 5_000)).toMatchObject({ status: 'ready', platform: 'ios' });
+		expect(await manager.get('b', 5_000)).toMatchObject({ status: 'ready', platform: 'android' });
+		expect(android.ports).toEqual([[expect.any(Number), 3_000]]);
+		await manager.close('a');
+		expect(ios.calls.at(-1)).toBe('stop');
+		expect(android.calls).not.toContain('quit b');
+		expect(await manager.run('b', { script: 'x' })).toMatchObject({ value: 'b: x' });
+		await expect(manager.open({ name: 'c', app: '/App.txt' })).rejects.toMatchObject({ status: 400 });
+	});
+
 	test('ends the host with the last copy, and starts it for the next one', async () => {
 		const { host, calls } = createHost();
 		const manager = await createManager(host);
@@ -146,7 +170,7 @@ describe('SessionManager', () => {
 		await manager.close('b');
 		await manager.open({ name: 'c', app: '/App.app' });
 		await manager.get('c', 5_000);
-		expect(calls.slice(-4)).toEqual(['quit devicedock-a', 'quit devicedock-b', 'stop', 'launch devicedock-c']);
+		expect(calls.slice(-4)).toEqual(['quit a', 'quit b', 'stop', 'launch c']);
 	});
 
 	test('fails with the reason and quits the app when Metro is not there', async () => {
@@ -188,7 +212,7 @@ describe('session routes', () => {
 		const client = new SessionClient({ port: await createBroker() });
 		await client.open({ name: 'a', app: '/App.app' });
 		expect(await client.get('a', 5_000)).toMatchObject({ status: 'ready' });
-		expect(await client.run('a', { script: '1' })).toMatchObject({ ok: true, value: 'devicedock-a: 1' });
+		expect(await client.run('a', { script: '1' })).toMatchObject({ ok: true, value: 'a: 1' });
 		await client.close('a');
 		expect(await client.list()).toEqual([]);
 		await expect(client.get('a')).rejects.toMatchObject({ status: 404 });

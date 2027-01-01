@@ -15,6 +15,7 @@ import { JobQueue } from './job-queue.js';
 import { runBrokerMcp } from './mcp.js';
 import { ChildProcessRunner } from './process.js';
 import { createBrokerServer, ensureArtifactRoot } from './server.js';
+import { AndroidHost } from './sessions/android/host.js';
 import { BundleCompiler } from './sessions/bundle-compiler.js';
 import { SessionClient, spawnBroker } from './sessions/client.js';
 import { SessionManager } from './sessions/manager.js';
@@ -23,10 +24,12 @@ import { sessionRequestSchema, type ScriptResult, type Session } from './session
 
 const USAGE = `devicedock [serve]                     run the broker
 devicedock --mcp                       run as an MCP server for an agent
-devicedock setup                       download and build what app sessions need, once
+devicedock setup                       download and build what iOS copies need, once
+devicedock setup android               check that the Android SDK has what Android copies need
 
-Copies of an iOS app, side by side, without a simulator:
-devicedock open <name> --app <path>    open one; --metro <url>, --device <type>, --fresh, --no-compile
+Copies of an app, side by side, for iOS without a simulator and for Android in one emulator:
+devicedock open <name> --app <path>    open one; --metro <url>, --port <n> (Android, repeatable),
+                                       --device <type>, --fresh, --no-compile
 devicedock run <name> <script>         run JavaScript in it; --snapshot, or - to read the script from stdin
 devicedock snapshot <name>             print its screen as text
 devicedock screenshot <name>           save its screen; -o <file.png>
@@ -34,7 +37,8 @@ devicedock list                        the open copies
 devicedock close <name>                close one; its data stays
 devicedock stop                        end the broker and every copy
 
---config <file> adds adapters. DEVICEDOCK_PORT, DEVICEDOCK_ARTIFACT_ROOT and DEVICEDOCK_SKYROOM change the defaults.`;
+--config <file> adds adapters. DEVICEDOCK_PORT, DEVICEDOCK_ARTIFACT_ROOT, DEVICEDOCK_SKYROOM and
+DEVICEDOCK_ANDROID_MEMORY (MB) change the defaults.`;
 
 const home = join(homedir(), '.devicedock');
 const port = Number(process.env.DEVICEDOCK_PORT ?? 47_831);
@@ -54,6 +58,7 @@ const { values, positionals } = parseArgs({
 		mcp: { type: 'boolean' },
 		metro: { type: 'string' },
 		output: { type: 'string', short: 'o' },
+		port: { type: 'string', multiple: true },
 		snapshot: { type: 'boolean' },
 	},
 });
@@ -66,7 +71,12 @@ const client = new SessionClient({
 const commands: Record<string, () => Promise<void>> = {
 	serve,
 	async setup() {
-		console.log(`SkyRoom is ready in ${await createHost().setup((step) => console.log(step))}`);
+		if (name === 'android') {
+			console.log(`Android copies are ready to run on ${await createAndroidHost().setup()}`);
+			return;
+		}
+		if (name && name !== 'ios') throw new Error(`Setup is for 'ios' or 'android', not '${name}'`);
+		console.log(`SkyRoom is ready in ${await createIosHost().setup((step) => console.log(step))}`);
 	},
 	async open() {
 		const request = sessionRequestSchema.parse({
@@ -74,6 +84,7 @@ const commands: Record<string, () => Promise<void>> = {
 			app: values.app === undefined ? undefined : resolve(values.app),
 			metro: values.metro,
 			device: values.device,
+			ports: values.port?.map(Number),
 			fresh: values.fresh,
 			compile: values.compile,
 		});
@@ -126,7 +137,12 @@ if (values.help || !selected) {
 	}
 }
 
-function createHost(): SkyRoomHost {
+function createAndroidHost(): AndroidHost {
+	const memory = process.env.DEVICEDOCK_ANDROID_MEMORY;
+	return new AndroidHost({ home, processRunner, instance: String(port), memory: memory ? Number(memory) : undefined });
+}
+
+function createIosHost(): SkyRoomHost {
 	return new SkyRoomHost({
 		home,
 		processRunner,
@@ -146,7 +162,7 @@ async function runMcp(): Promise<void> {
 
 async function serve(): Promise<void> {
 	const sessions = new SessionManager({
-		host: createHost(),
+		hosts: [createIosHost(), createAndroidHost()],
 		compiler: new BundleCompiler({ cacheDir: join(home, 'bundles'), processRunner }),
 		screenshotRoot: join(artifactRoot, 'sessions'),
 	});

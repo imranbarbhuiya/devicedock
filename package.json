@@ -1,8 +1,8 @@
 {
 	"name": "devicedock",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"private": false,
-	"description": "Lets many coding agents test a mobile app on one Mac at the same time: parallel copies of an iOS app without a simulator, and a queue for shared devices.",
+	"description": "Lets many coding agents test a mobile app on one Mac at the same time: parallel copies of an iOS or Android app, and a queue for shared devices.",
 	"keywords": [
 		"agent-device",
 		"android",
@@ -26,6 +26,7 @@
 		"devicedock": "dist/src/cli.js"
 	},
 	"files": [
+		"android",
 		"dist",
 		"README.md",
 		"docs"

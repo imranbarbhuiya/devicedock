@@ -43,8 +43,14 @@ describe('SkyRoomHost', () => {
 	test('starts an app confined, silent, out of sight and without this process variables', async () => {
 		process.env.DEVICEDOCK_TEST_SECRET = 'secret';
 		const { host, calls } = await createHost(() => ({ stdout: '{"pid":7,"log":"/log"}' }));
-		const running = await host.launch({ app: '/App.app', profile: 'devicedock-a', signal: neverAborted });
-		expect(running).toMatchObject({ pid: 7, log: '/log' });
+		const running = await host.launch({
+			app: '/App.app',
+			profile: 'a',
+			ports: [],
+			isFromMetro: true,
+			signal: neverAborted,
+		});
+		expect(running).toEqual({ id: '7', pid: 7, log: '/log' });
 		expect(calls[0]?.args).toEqual(
 			expect.arrayContaining([
 				'--detach',
@@ -66,8 +72,8 @@ describe('SkyRoomHost', () => {
 				? { exitCode: 1, stdout: '{"error":{"code":"script_failed","message":"bad is not defined"}}' }
 				: { stdout: '{"value":3,"console":[]}' },
 		);
-		expect(await host.evaluate(7, '1 + 2')).toMatchObject({ ok: true, value: 3 });
-		expect(await host.evaluate(7, 'bad()')).toMatchObject({ ok: false, error: 'bad is not defined' });
+		expect(await host.evaluate('7', '1 + 2')).toMatchObject({ ok: true, value: 3 });
+		expect(await host.evaluate('7', 'bad()')).toMatchObject({ ok: false, error: 'bad is not defined' });
 	});
 
 	test('reads no apps while SkyRoom is not running, and says when it gives no answer', async () => {

@@ -11,6 +11,7 @@ import type { Duplex } from 'node:stream';
 
 export interface MetroFrontOptions {
 	metro: string;
+	platform: 'android' | 'ios';
 	/** Without one, the app gets the source. */
 	compiler?: BundleCompiler;
 }
@@ -52,7 +53,7 @@ export class MetroFront {
 	}
 
 	get url(): string {
-		return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+		return `http://127.0.0.1:${this.port}`;
 	}
 
 	async listen(): Promise<void> {
@@ -62,11 +63,15 @@ export class MetroFront {
 		});
 	}
 
+	get port(): number {
+		return (this.server.address() as AddressInfo).port;
+	}
+
 	/** Has Metro build the bundle and compiles it, so the app doesn't wait for either. */
 	async prepare(signal: AbortSignal): Promise<void> {
 		const manifest = await this.get(
 			'/',
-			{ 'expo-platform': 'ios', accept: 'application/expo+json,application/json' },
+			{ 'expo-platform': this.options.platform, accept: 'application/expo+json,application/json' },
 			signal,
 		);
 		const body = await text(manifest);
@@ -119,7 +124,7 @@ export class MetroFront {
 				this.hermes &&
 				request.method === 'GET' &&
 				url.pathname === this.entryPath &&
-				!url.searchParams.has('modulesOnly')
+				url.searchParams.get('modulesOnly') !== 'true'
 			) {
 				const path = await this.compiled(url.pathname + url.search);
 				response.writeHead(200, {

@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto';
-import { access, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 
+import { exists, Shared } from './files.js';
+import { developmentScheme, launcherUrl } from './host.js';
+
 import { assertSuccessful } from '../adapters/types.js';
 
 import type { ProcessResult, ProcessRunner } from '../process.js';
+import type { AppHost, LaunchOptions, PreparedApp, RunningApp } from './host.js';
 import type { ScriptResult } from './types.js';
 
 const REPOSITORY = 'https://github.com/Tabonx/SimRun.git';
@@ -23,36 +27,6 @@ const DEV_MENU_ARGUMENTS = [
 	'NO',
 ];
 
-export interface RunningApp {
-	pid: number;
-	log?: string;
-}
-
-export interface LaunchOptions {
-	app: string;
-	profile: string;
-	device?: string;
-	signal: AbortSignal;
-}
-
-/** Runs copies of an app side by side. */
-export interface AppHost {
-	prepareApp: (path: string) => Promise<{ app: string; bundleId: string; scheme?: string }>;
-	launch: (options: LaunchOptions) => Promise<RunningApp>;
-	running: () => Promise<Set<number>>;
-	openUrl: (pid: number, url: string, signal: AbortSignal) => Promise<void>;
-	evaluate: (
-		pid: number,
-		script: string,
-		options?: { snapshot?: boolean; timeoutMs?: number },
-	) => Promise<ScriptResult>;
-	screenshot: (pid: number, path: string) => Promise<void>;
-	quit: (pid: number) => Promise<void>;
-	deleteProfile: (bundleId: string, profile: string) => Promise<void>;
-	/** Ends the host and every app in it. */
-	stop: () => Promise<void>;
-}
-
 export interface SkyRoomOptions {
 	/** DeviceDock's own directory, for the build, the apps' data and the unpacked apps. */
 	home: string;
@@ -63,19 +37,30 @@ export interface SkyRoomOptions {
 	checkout?: string;
 }
 
+/** An app as SkyRoom reports it. */
+interface Started {
+	pid: number;
+	log?: string;
+}
+
 interface Failure {
 	error?: { code: string; message: string; logTail?: string };
 }
 
 /** Runs iOS apps as Mac processes with SkyRoom, without a simulator. The server, its socket and its data are DeviceDock's own. */
 export class SkyRoomHost implements AppHost {
+	readonly platform = 'ios';
 	private readonly checkout: string;
 	private readonly runner: ProcessRunner;
-	private readonly unpacking = new Map<string, Promise<string>>();
+	private readonly unpacking = new Shared<string>();
 
 	constructor(private readonly options: SkyRoomOptions) {
 		this.checkout = options.checkout ?? join(options.home, 'skyroom', COMMIT.slice(0, 12));
 		this.runner = options.processRunner;
+	}
+
+	accepts(path: string): boolean {
+		return path.endsWith('.app') || path.endsWith('.ipa');
 	}
 
 	/** Downloads and builds SkyRoom. Returns where it is. */
@@ -103,8 +88,8 @@ export class SkyRoomHost implements AppHost {
 		return this.checkout;
 	}
 
-	async prepareApp(path: string): Promise<{ app: string; bundleId: string; scheme?: string }> {
-		const app = path.endsWith('.ipa') ? await this.unpack(path) : path;
+	async prepareApp(path: string): Promise<PreparedApp> {
+		const app = path.endsWith('.ipa') ? await this.unpacking.do(path, async () => this.unpack(path)) : path;
 		const info = join(app, 'Info.plist');
 		if (!(await exists(info))) throw new Error(`${path} is not an iOS app`);
 		const bundleId = await this.runner.run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', info]);
@@ -114,54 +99,60 @@ export class SkyRoomHost implements AppHost {
 			app,
 			bundleId: bundleId.stdout.trim(),
 			// An app without URL types has no such key.
-			scheme: urlTypes.exitCode === 0 ? developmentScheme(urlTypes.stdout) : undefined,
+			scheme: urlTypes.exitCode === 0 ? developmentScheme(schemes(urlTypes.stdout)) : undefined,
 		};
 	}
 
 	async launch({ app, profile, device, signal }: LaunchOptions): Promise<RunningApp> {
-		const args = ['run', '--json', '--detach', '--headless', '--mute', '--sandbox', '--profile', profile];
+		const args = ['run', '--json', '--detach', '--headless', '--mute', '--sandbox', '--profile', profileName(profile)];
 		if (device) args.push('--device', device);
-		return this.command<RunningApp>([...args, app, ...DEV_MENU_ARGUMENTS], signal);
+		const { pid, log } = await this.command<Started>([...args, app, ...DEV_MENU_ARGUMENTS], signal);
+		return { id: String(pid), pid, log };
 	}
 
-	async running(): Promise<Set<number>> {
+	async running(): Promise<Set<string>> {
 		const result = await this.raw(['list', '--json']);
-		const { apps = [], error } = parse<{ apps?: RunningApp[] } & Failure>(result);
+		const { apps = [], error } = parse<{ apps?: Started[] } & Failure>(result);
 		if (error && error.code !== 'not_running') throw new Error(error.message);
-		return new Set(apps.map(({ pid }) => pid));
+		return new Set(apps.map(({ pid }) => String(pid)));
 	}
 
-	async openUrl(pid: number, url: string, signal: AbortSignal): Promise<void> {
-		await this.command(['openurl', '--json', String(pid), url], signal);
+	async openMetro(id: string, scheme: string, metro: string, signal: AbortSignal): Promise<void> {
+		await this.command(['openurl', '--json', id, launcherUrl(scheme, metro)], signal);
+	}
+
+	async settle(id: string): Promise<void> {
+		await this.evaluate(id, 'await app.waitForIdle()', { timeoutMs: 15_000 });
 	}
 
 	async evaluate(
-		pid: number,
+		id: string,
 		script: string,
 		{ snapshot, timeoutMs = 60_000 }: { snapshot?: boolean; timeoutMs?: number } = {},
 	): Promise<ScriptResult> {
 		const args = ['eval', '--json', '--timeout', String(Math.ceil(timeoutMs / 1_000))];
 		if (snapshot || !script.trim()) args.push('--snapshot');
-		args.push(String(pid));
+		args.push(id);
 		// The space keeps a script that starts with a dash from being read as an option.
 		if (script.trim()) args.push(` ${script}`);
 		const { error, ...result } = parse<Omit<ScriptResult, 'ok' | 'error'> & Failure>(await this.raw(args));
 		return { ok: !error, ...result, ...(error && { error: error.message }) };
 	}
 
-	async screenshot(pid: number, path: string): Promise<void> {
-		await this.command(['screenshot', '--json', '--scale', '1', '--output', path, String(pid)]);
+	async screenshot(id: string, path: string): Promise<void> {
+		await this.command(['screenshot', '--json', '--scale', '1', '--output', path, id]);
 	}
 
-	async quit(pid: number): Promise<void> {
-		const { error } = parse<Failure>(await this.raw(['quit', '--json', String(pid)]));
+	async quit(id: string): Promise<void> {
+		const { error } = parse<Failure>(await this.raw(['quit', '--json', id]));
 		if (error && !['no_such_app', 'not_running', 'app_exited'].includes(error.code)) throw new Error(error.message);
 	}
 
 	async deleteProfile(bundleId: string, profile: string): Promise<void> {
 		const profiles = await this.command<{ apps: { id: string; profiles: string[] }[] }>(['profiles', '--json']);
-		if (!profiles.apps.some((app) => app.id === bundleId && app.profiles.includes(profile))) return;
-		await this.command(['profiles', 'delete', '--json', bundleId, profile]);
+		const name = profileName(profile);
+		if (!profiles.apps.some((app) => app.id === bundleId && app.profiles.includes(name))) return;
+		await this.command(['profiles', 'delete', '--json', bundleId, name]);
 	}
 
 	async stop(): Promise<void> {
@@ -199,18 +190,7 @@ export class SkyRoomHost implements AppHost {
 		});
 	}
 
-	/** Copies opened at the same moment share one unpacking. */
 	private async unpack(ipa: string): Promise<string> {
-		const running = this.unpacking.get(ipa) ?? this.unpackNow(ipa);
-		this.unpacking.set(ipa, running);
-		try {
-			return await running;
-		} finally {
-			this.unpacking.delete(ipa);
-		}
-	}
-
-	private async unpackNow(ipa: string): Promise<string> {
 		const { mtimeMs, size } = await stat(ipa);
 		const key = createHash('sha256').update(`${ipa}\0${mtimeMs}\0${size}`).digest('hex').slice(0, 16);
 		const folder = join(this.options.home, 'apps', key);
@@ -227,12 +207,12 @@ export class SkyRoomHost implements AppHost {
 	}
 }
 
-/** Expo gives a development build the scheme `exp+<slug>`. Any of the app's own opens the dev launcher too. */
-function developmentScheme(urlTypes: string): string | undefined {
-	const schemes = (JSON.parse(urlTypes) as { CFBundleURLSchemes?: string[] }[]).flatMap(
-		(type) => type.CFBundleURLSchemes ?? [],
-	);
-	return schemes.find((scheme) => scheme.startsWith('exp+')) ?? schemes[0];
+function profileName(profile: string): string {
+	return `devicedock-${profile}`;
+}
+
+function schemes(urlTypes: string): string[] {
+	return (JSON.parse(urlTypes) as { CFBundleURLSchemes?: string[] }[]).flatMap((type) => type.CFBundleURLSchemes ?? []);
 }
 
 function parse<T>(result: ProcessResult): T {
@@ -248,13 +228,4 @@ function parse<T>(result: ProcessResult): T {
 
 function pick(env: NodeJS.ProcessEnv, names: readonly string[]): NodeJS.ProcessEnv {
 	return Object.fromEntries(names.filter((name) => env[name] !== undefined).map((name) => [name, env[name]]));
-}
-
-async function exists(path: string): Promise<boolean> {
-	try {
-		await access(path);
-		return true;
-	} catch {
-		return false;
-	}
 }

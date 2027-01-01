@@ -17,7 +17,7 @@ function toolResult(value: unknown) {
 }
 
 export function createBrokerMcpServer(queue: JobQueue, sessions?: SessionApi): McpServer {
-	const server = new McpServer({ name: 'devicedock', version: '0.3.0' });
+	const server = new McpServer({ name: 'devicedock', version: '0.4.0' });
 
 	server.registerTool(
 		'submit_mobile_test',
@@ -85,7 +85,7 @@ function registerSessionTools(server: McpServer, sessions: SessionApi): void {
 		{
 			title: 'Open an app session',
 			description:
-				'Open your own running copy of an iOS app, next to those of other agents, without a simulator. It has its own data and sign-in, and with a Metro address it loads your JavaScript and takes Fast Refresh. If the status is still "opening", call get_app_session until it is "ready".',
+				'Open your own running copy of an iOS or Android app, next to those of other agents. Nobody shares a screen or waits for a device. It has its own data and sign-in, and with a Metro address it loads your JavaScript and takes Fast Refresh. If the status is still "opening", call get_app_session until it is "ready".',
 			inputSchema: sessionRequestSchema,
 		},
 		async (request) => {

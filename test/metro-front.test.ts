@@ -76,7 +76,7 @@ function createCompilerRunner(): ProcessRunner & { runs: number } {
 }
 
 async function createFront(metro: string, compiler?: BundleCompiler): Promise<MetroFront> {
-	const front = new MetroFront({ metro, compiler });
+	const front = new MetroFront({ metro, platform: 'ios', compiler });
 	await front.listen();
 	cleanups.push(() => front.close());
 	return front;
