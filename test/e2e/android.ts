@@ -51,7 +51,8 @@ async function open(app: string): Promise<void> {
 }
 
 async function run(name: string, script: string): Promise<unknown> {
-	const result = await client.run(name, { script });
+	// Shared CI machines without a graphics card can take far longer than a script waits by default.
+	const result = await client.run(name, { script: `app.setDefaultTimeout(30_000); ${script}` });
 	if (!result.ok) throw new Error(`${name}: ${result.error}\n${result.snapshot}`);
 	return result.value;
 }
@@ -88,7 +89,7 @@ try {
 			);
 		}),
 	);
-	console.log(await run('alice', 'await app.snapshot()'));
+	console.log(await run('alice', 'return app.snapshot()'));
 	const { path } = await client.screenshot('bob-2');
 	if ((await readFile(path)).toString('latin1', 1, 4) !== 'PNG') throw new Error('The screenshot is no picture');
 	const files = `const fs = await import('node:fs'); return fs.readdirSync('.').length`;
