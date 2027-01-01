@@ -62,12 +62,14 @@ export class SessionManager implements SessionApi {
 	private readonly entries = new Map<string, Entry>();
 	private readonly hosts: readonly HostControl[];
 	private screenshots = 0;
+	private isClosing = false;
 
 	constructor(private readonly options: SessionManagerOptions) {
 		this.hosts = options.hosts.map((host) => new HostControl(host));
 	}
 
 	async open(request: SessionRequest): Promise<Session> {
+		if (this.isClosing) throw new SessionError(409, 'DeviceDock is stopping. Try again in a moment.');
 		const host = this.hosts.find(({ app }) => app.accepts(request.app));
 		if (!host) throw new SessionError(400, `${request.app} is not an .app, .ipa or .apk`);
 		const existing = this.entries.get(request.name);
@@ -133,6 +135,7 @@ export class SessionManager implements SessionApi {
 	}
 
 	async closeAll(): Promise<void> {
+		this.isClosing = true;
 		await Promise.all([...this.entries.values()].map((entry) => this.dispose(entry)));
 		await Promise.all(this.hosts.map(async (host) => host.settled()));
 	}

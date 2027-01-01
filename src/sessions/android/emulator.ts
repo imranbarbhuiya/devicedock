@@ -48,6 +48,8 @@ export interface EmulatorOptions {
 	runner: ProcessRunner;
 	/** Memory of the emulator, in MB. */
 	memory: number;
+	/** How the emulator draws, as its `-gpu` option takes it. */
+	gpu: string;
 }
 
 /** A started emulator, with its driver. */
@@ -109,7 +111,7 @@ export class Emulator {
 			await run('shell', 'sync');
 			await run('emu', 'kill');
 			for (let tries = 0; tries < 100 && (await this.isOurs(state)); tries += 1) await delay(100);
-			if (await this.isOurs(state)) process.kill(state.pid, 'SIGKILL');
+			if (await this.isOurs(state)) await this.kill(state.pid);
 		}
 		// An emulator that died by itself leaves its adb server.
 		await run('kill-server');
@@ -128,7 +130,7 @@ export class Emulator {
 	}
 
 	private async boot(): Promise<RunningEmulator> {
-		const { runner, memory } = this.options;
+		const { runner, memory, gpu } = this.options;
 		const sdk = await findSdk(runner);
 		const [driver] = await Promise.all([this.buildDriver(sdk), this.writeDevice(sdk)]);
 		const port = await findPort();
@@ -140,9 +142,10 @@ export class Emulator {
 
 		const log = join(this.folder, 'emulator.log');
 		const output = await open(log, 'w');
-		const flags = ['-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics', '-gpu', 'host'];
+		const flags = ['-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics', '-gpu', gpu];
 		const emulator = spawn(sdk.emulator, ['-avd', AVD, '-port', String(port), '-memory', String(memory), ...flags], {
 			detached: true,
+			windowsHide: true,
 			stdio: ['ignore', output.fd, output.fd],
 			env: { ...process.env, ...env, ANDROID_AVD_HOME: join(this.folder, 'avd') },
 		});
@@ -178,6 +181,7 @@ export class Emulator {
 			const file = await open(path, 'w');
 			const child = spawn(sdk.adb, ['-s', serial(port), ...args], {
 				stdio: ['ignore', file.fd, file.fd],
+				windowsHide: true,
 				env: { ...process.env, ...env },
 			});
 			child.on('error', () => {});
@@ -195,8 +199,22 @@ export class Emulator {
 	/** The pid may belong to another process by now. */
 	private async isOurs({ pid, port }: State): Promise<boolean> {
 		if (pid <= 0) return false;
-		const { stdout } = await this.options.runner.run('ps', ['-o', 'command=', '-p', String(pid)]);
+		const { runner } = this.options;
+		const { stdout } =
+			process.platform === 'win32'
+				? await runner.run('powershell', [
+						'-NoProfile',
+						'-Command',
+						`(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`,
+					])
+				: await runner.run('ps', ['-o', 'command=', '-p', String(pid)]);
 		return stdout.includes(`-avd ${AVD} -port ${port}`);
+	}
+
+	private async kill(pid: number): Promise<void> {
+		// On Windows the emulator is a child of the process that was started.
+		if (process.platform === 'win32') await this.options.runner.run('taskkill', ['/PID', String(pid), '/T', '/F']);
+		else process.kill(pid, 'SIGKILL');
 	}
 
 	private async readState(): Promise<State | undefined> {
@@ -255,10 +273,10 @@ export class Emulator {
 			const result = await this.options.runner.run(command, args, { env: sdk.env, cwd: partial });
 			assertSuccessful(result, `Building the Android driver with ${command}`);
 		};
-		await run('javac', ['--release', '17', '-nowarn', '-cp', sdk.androidJar, '-d', 'classes', source]);
-		await run('jar', ['--create', '--file', 'classes.jar', '-C', 'classes', '.']);
-		const d8 = join(sdk.buildTools, 'd8');
-		await run(d8, ['--min-api', '34', '--lib', sdk.androidJar, '--output', 'driver.jar', 'classes.jar']);
+		await run(sdk.javac, ['--release', '17', '-nowarn', '-cp', sdk.androidJar, '-d', 'classes', source]);
+		await run(sdk.jar, ['--create', '--file', 'classes.jar', '-C', 'classes', '.']);
+		const d8 = ['-cp', sdk.d8Jar, 'com.android.tools.r8.D8', '--min-api', '34', '--lib', sdk.androidJar];
+		await run(sdk.java, [...d8, '--output', 'driver.jar', 'classes.jar']);
 		await rename(partial, folder);
 		return jar;
 	}

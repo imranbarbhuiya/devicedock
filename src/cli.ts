@@ -37,8 +37,8 @@ devicedock list                        the open copies
 devicedock close <name>                close one; its data stays
 devicedock stop                        end the broker and every copy
 
---config <file> adds adapters. DEVICEDOCK_PORT, DEVICEDOCK_ARTIFACT_ROOT, DEVICEDOCK_SKYROOM and
-DEVICEDOCK_ANDROID_MEMORY (MB) change the defaults.`;
+--config <file> adds adapters. DEVICEDOCK_PORT, DEVICEDOCK_ARTIFACT_ROOT, DEVICEDOCK_SKYROOM,
+DEVICEDOCK_ANDROID_MEMORY (MB) and DEVICEDOCK_ANDROID_GPU change the defaults.`;
 
 const home = join(homedir(), '.devicedock');
 const port = Number(process.env.DEVICEDOCK_PORT ?? 47_831);
@@ -139,7 +139,13 @@ if (values.help || !selected) {
 
 function createAndroidHost(): AndroidHost {
 	const memory = process.env.DEVICEDOCK_ANDROID_MEMORY;
-	return new AndroidHost({ home, processRunner, instance: String(port), memory: memory ? Number(memory) : undefined });
+	return new AndroidHost({
+		home,
+		processRunner,
+		instance: String(port),
+		memory: memory ? Number(memory) : undefined,
+		gpu: process.env.DEVICEDOCK_ANDROID_GPU,
+	});
 }
 
 function createIosHost(): SkyRoomHost {
@@ -176,8 +182,8 @@ async function serve(): Promise<void> {
 	console.log(`devicedock listening on http://127.0.0.1:${port}`);
 	console.log(`artifacts stored in ${artifactRoot}`);
 	await once(ended.signal, 'abort');
-	server.close();
 	await sessions.closeAll();
+	server.close();
 	process.exit(0);
 }
 

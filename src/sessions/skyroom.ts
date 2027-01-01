@@ -66,7 +66,7 @@ export class SkyRoomHost implements AppHost {
 	/** Downloads and builds SkyRoom. Returns where it is. */
 	async setup(report: (step: string) => void): Promise<string> {
 		if (process.platform !== 'darwin' || process.arch !== 'arm64') {
-			throw new Error('App sessions need a Mac with Apple silicon');
+			throw new Error("iOS copies need a Mac with Apple silicon. Android copies don't: devicedock setup android");
 		}
 		if (await exists(this.binary)) return this.checkout;
 		if (this.options.checkout) throw new Error(`${this.checkout} has not been built: run make there`);

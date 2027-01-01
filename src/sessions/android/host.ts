@@ -44,6 +44,8 @@ export interface AndroidHostOptions {
 	processRunner: ProcessRunner;
 	/** Memory of the emulator, in MB. By default a third of this computer's. */
 	memory?: number;
+	/** `swiftshader` draws without a graphics card. */
+	gpu?: string;
 }
 
 /** Runs copies of an Android app side by side in one emulator, each on a display of its own. */
@@ -59,9 +61,9 @@ export class AndroidHost implements AppHost {
 	private readonly installedFile: string;
 	private installing: Promise<unknown> = Promise.resolve();
 
-	constructor({ home, instance, processRunner, memory = defaultMemory() }: AndroidHostOptions) {
+	constructor({ home, instance, processRunner, memory = defaultMemory(), gpu = 'host' }: AndroidHostOptions) {
 		this.runner = processRunner;
-		this.emulator = new Emulator({ home, instance, runner: processRunner, memory });
+		this.emulator = new Emulator({ home, instance, runner: processRunner, memory, gpu });
 		this.state = join(home, 'android', `state-${instance}`);
 		this.copies = new ApkCopies(this.state, processRunner);
 		this.installedFile = join(this.state, 'installed.json');
@@ -304,7 +306,7 @@ function scriptFlags(): string[] {
 	if (!process.allowedNodeEnvironmentFlags.has('--permission')) return [];
 	const flags = [
 		'--permission',
-		`--allow-fs-read=${join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')}/*`,
+		`--allow-fs-read=${join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '*')}`,
 	];
 	if (process.allowedNodeEnvironmentFlags.has('--allow-net')) flags.push('--allow-net');
 	return flags;

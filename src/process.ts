@@ -43,6 +43,7 @@ export class ChildProcessRunner implements ProcessRunner {
 				env: options.cleanEnv ? options.env : { ...process.env, ...options.env },
 				stdio: ['ignore', 'pipe', 'pipe'],
 				detached: options.killProcessGroup === true,
+				windowsHide: true,
 			});
 
 			let stdout = '';

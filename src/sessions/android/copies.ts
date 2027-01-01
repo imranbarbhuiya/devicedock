@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { readManifest, renameManifest, renameResources, type AppManifest } from './manifest.js';
+import { ZipFile } from './zip.js';
 
 import { assertSuccessful } from '../../adapters/types.js';
 import { exists, Shared } from '../files.js';
@@ -17,7 +17,6 @@ const KEPT_BUILDS = 4;
 const MANIFEST = 'AndroidManifest.xml';
 const RESOURCES = 'resources.arsc';
 const PASSWORD = 'devicedock';
-const ABIS = ['arm64-v8a', 'armeabi-v7a', 'armeabi', 'x86', 'x86_64'];
 
 export interface UnpackedApk extends AppManifest {
 	folder: string;
@@ -59,20 +58,24 @@ export class ApkCopies {
 		await mkdir(folder, { recursive: true });
 		const loose = join(folder, 'loose.apk');
 		const result = join(folder, 'copy.apk');
-		await copyFile(join(apk.folder, 'base.apk'), loose, constants.COPYFILE_FICLONE);
-		await Promise.all([
-			writeFile(join(folder, MANIFEST), renameManifest(await readFile(join(apk.folder, MANIFEST)), applicationId)),
-			writeFile(
-				join(folder, RESOURCES),
-				renameResources(await readFile(join(apk.folder, RESOURCES)), apk.applicationId, applicationId),
-			),
+		const [manifest, resources] = await Promise.all([
+			readFile(join(apk.folder, MANIFEST)),
+			readFile(join(apk.folder, RESOURCES)),
 		]);
-		// Android reads the resource table in place, so it has to be stored without compression and aligned.
-		await this.run('zip', ['-g', '-0', '-q', '-X', loose, MANIFEST, RESOURCES], sdk, folder);
-		await this.run(join(sdk.buildTools, 'zipalign'), ['-P', '16', '-f', '4', loose, result], sdk);
+		const base = await ZipFile.open(join(apk.folder, 'base.apk'));
+		try {
+			// Android reads the resource table in place, so it has to be stored without compression and aligned.
+			await base.copyTo(loose, () => true, {
+				[MANIFEST]: renameManifest(manifest, applicationId),
+				[RESOURCES]: renameResources(resources, apk.applicationId, applicationId),
+			});
+		} finally {
+			await base.close();
+		}
+		await this.run(sdk.zipalign, ['-P', '16', '-f', '4', loose, result], sdk);
 		await rm(loose);
 		const sign = ['sign', '--ks', keystore, '--ks-pass', `pass:${PASSWORD}`, '--v4-signing-enabled', 'false'];
-		await this.run(join(sdk.buildTools, 'apksigner'), [...sign, result], sdk);
+		await this.run(sdk.java, ['-jar', sdk.apksignerJar, ...sign, result], sdk);
 		return result;
 	}
 
@@ -80,15 +83,29 @@ export class ApkCopies {
 		const partial = `${folder}.partial`;
 		await rm(partial, { recursive: true, force: true });
 		await mkdir(partial, { recursive: true });
-		const unzip = await this.runner.run('unzip', ['-qo', apk, MANIFEST, RESOURCES, '-d', partial]);
-		if (unzip.exitCode !== 0) throw new Error(`${apk} is not an Android app`);
-		const base = join(partial, 'base.apk');
-		await copyFile(apk, base, constants.COPYFILE_FICLONE);
-		// The old signature is void, and code for other processors only takes time and space.
-		const unused = [MANIFEST, RESOURCES, 'META-INF/*.RSA', 'META-INF/*.SF', 'META-INF/MANIFEST.MF'];
-		const listing = await this.runner.run('unzip', ['-Z1', apk, `lib/${sdk.abi}/*`]);
-		if (listing.exitCode === 0) unused.push(...ABIS.filter((abi) => abi !== sdk.abi).map((abi) => `lib/${abi}/*`));
-		await this.run('zip', ['-q', '-d', base, ...unused], sdk);
+		const archive = await openApk(apk);
+		try {
+			const own = `lib/${sdk.abi}/`;
+			const hasOwn = archive.entries.some(({ name }) => name.startsWith(own));
+			if (!hasOwn && archive.entries.some(({ name }) => name.startsWith('lib/'))) {
+				throw new Error(`${apk} has no code for ${sdk.abi}, which this computer's emulator runs`);
+			}
+			await Promise.all([
+				writeFile(join(partial, MANIFEST), await archive.read(MANIFEST)),
+				writeFile(join(partial, RESOURCES), await archive.read(RESOURCES)),
+			]);
+			// The old signature is void, and code for other processors only takes time and space.
+			await archive.copyTo(
+				join(partial, 'base.apk'),
+				(name) =>
+					name !== MANIFEST &&
+					name !== RESOURCES &&
+					!/^META-INF\/(?:MANIFEST\.MF|[^/]+\.(?:RSA|DSA|EC|SF))$/.test(name) &&
+					(!name.startsWith('lib/') || name.startsWith(own)),
+			);
+		} finally {
+			await archive.close();
+		}
 		await rename(partial, folder);
 		await this.forgetOldBuilds(dirname(folder));
 	}
@@ -113,7 +130,7 @@ export class ApkCopies {
 			await rm(partial, { force: true });
 			const options = ['-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=DeviceDock'];
 			await this.run(
-				'keytool',
+				sdk.keytool,
 				['-genkeypair', '-keystore', partial, '-storepass', PASSWORD, '-alias', 'devicedock', ...options],
 				sdk,
 			);
@@ -122,7 +139,19 @@ export class ApkCopies {
 		});
 	}
 
-	private async run(command: string, args: string[], sdk: AndroidSdk, cwd?: string): Promise<void> {
-		assertSuccessful(await this.runner.run(command, args, { env: sdk.env, cwd }), `Running ${command}`);
+	private async run(command: string, args: string[], sdk: AndroidSdk): Promise<void> {
+		assertSuccessful(await this.runner.run(command, args, { env: sdk.env }), `Running ${command}`);
 	}
+}
+
+async function openApk(path: string): Promise<ZipFile> {
+	let archive: ZipFile;
+	try {
+		archive = await ZipFile.open(path);
+	} catch {
+		throw new Error(`${path} is not an Android app`);
+	}
+	if (archive.entries.some(({ name }) => name === MANIFEST)) return archive;
+	await archive.close();
+	throw new Error(`${path} is not an Android app`);
 }

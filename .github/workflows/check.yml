@@ -1,0 +1,68 @@
+name: Check
+
+on:
+  push:
+    branches:
+      - main
+      - windows
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile --no-progress
+      - run: bun run typecheck
+      - run: bun test test
+
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      DEVICEDOCK_ANDROID_GPU: swiftshader
+      DEVICEDOCK_ANDROID_MEMORY: 4096
+      IMAGE: system-images;android-34;google_apis;x86_64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Allow virtual machines
+        if: runner.os == 'Linux'
+        run: sudo chmod 666 /dev/kvm
+      - name: Install the emulator
+        run: |
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ "$RUNNER_OS" = Windows ]; then manager="$manager.bat"; fi
+          yes | "$manager" --install emulator platform-tools "$IMAGE" > /dev/null || true
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+      - run: bun install --frozen-lockfile --no-progress
+      - run: bun run build
+      - run: node dist/src/cli.js setup android
+      - run: bun test/e2e/android.ts
+      - name: Show the emulator's log
+        if: failure()
+        run: tail -n 60 ~/.devicedock/android/state-47940/*.log ~/.devicedock/broker.log || true

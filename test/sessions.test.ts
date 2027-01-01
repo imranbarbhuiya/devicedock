@@ -158,6 +158,13 @@ describe('SessionManager', () => {
 		await expect(manager.open({ name: 'c', app: '/App.txt' })).rejects.toMatchObject({ status: 400 });
 	});
 
+	test('opens nothing any more once it is ending', async () => {
+		const manager = await createManager(createHost().host);
+		const closing = manager.closeAll();
+		await expect(manager.open({ name: 'a', app: '/App.app' })).rejects.toThrow('is stopping');
+		await closing;
+	});
+
 	test('ends the host with the last copy, and starts it for the next one', async () => {
 		const { host, calls } = createHost();
 		const manager = await createManager(host);

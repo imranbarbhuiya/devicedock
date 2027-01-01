@@ -1,3 +1,5 @@
+import { isAbsolute } from 'node:path';
+
 import { z } from 'zod';
 
 export const sessionNameSchema = z
@@ -8,7 +10,7 @@ export const sessionRequestSchema = z.object({
 	name: sessionNameSchema.describe('Your name for this copy. Reusing one later brings back its data and sign-in.'),
 	app: z
 		.string()
-		.startsWith('/', 'Use an absolute path')
+		.refine(isAbsolute, 'Use an absolute path')
 		.describe(
 			'Absolute path of an iOS .app or .ipa, a simulator build or a development build for a device, or of an Android .apk.',
 		),

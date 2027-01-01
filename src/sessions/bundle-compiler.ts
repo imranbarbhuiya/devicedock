@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { access, mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+
+import { exists } from './files.js';
 
 import { assertSuccessful } from '../adapters/types.js';
 
@@ -101,11 +103,12 @@ export class BundleCompiler {
 export async function findHermesCompiler(projectRoot: string): Promise<string> {
 	const directory = PLATFORM_DIRECTORY[process.platform];
 	if (!directory) throw new Error(`React Native has no Hermes compiler for ${process.platform}`);
+	const name = process.platform === 'win32' ? 'hermesc.exe' : 'hermesc';
 	const reactNative = createRequire(join(projectRoot, 'package.json')).resolve('react-native/package.json');
-	const candidates = [join(dirname(reactNative), 'sdks', 'hermesc', directory, 'hermesc')];
+	const candidates = [join(dirname(reactNative), 'sdks', 'hermesc', directory, name)];
 	try {
 		const separate = createRequire(reactNative).resolve('hermes-compiler/package.json');
-		candidates.unshift(join(dirname(separate), 'hermesc', directory, 'hermesc'));
+		candidates.unshift(join(dirname(separate), 'hermesc', directory, name));
 	} catch {
 		// Before 0.83 the compiler was part of the react-native package.
 	}
@@ -113,13 +116,4 @@ export async function findHermesCompiler(projectRoot: string): Promise<string> {
 		if (await exists(candidate)) return candidate;
 	}
 	throw new Error(`No Hermes compiler in ${projectRoot}. Open the session with compile: false to load the source.`);
-}
-
-async function exists(path: string): Promise<boolean> {
-	try {
-		await access(path);
-		return true;
-	} catch {
-		return false;
-	}
 }

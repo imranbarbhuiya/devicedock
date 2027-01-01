@@ -51,6 +51,8 @@ export class SessionClient implements SessionApi {
 	async shutdown(): Promise<boolean> {
 		if (!(await this.isRunning())) return false;
 		await this.call('POST', '/shutdown');
+		// It goes on answering until every copy has ended, so that the next broker finds nothing of this one.
+		while (await this.isRunning()) await delay(100);
 		return true;
 	}
 
@@ -71,7 +73,7 @@ export class SessionClient implements SessionApi {
 			const { service } = await this.send<{ service?: string }>('GET', '/health');
 			if (service === 'devicedock') return true;
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code === 'ECONNREFUSED') return false;
+			if (['ECONNREFUSED', 'ECONNRESET'].includes((error as NodeJS.ErrnoException).code ?? '')) return false;
 		}
 		throw new Error(`Port ${this.options.port} is used by another program. Set DEVICEDOCK_PORT to a free one.`);
 	}
@@ -116,7 +118,12 @@ export async function spawnBroker(script: string, logFile: string): Promise<void
 	await mkdir(dirname(logFile), { recursive: true });
 	const log = await open(logFile, 'a');
 	try {
-		const options: SpawnOptions = { cwd: dirname(logFile), detached: true, stdio: ['ignore', log.fd, log.fd] };
+		const options: SpawnOptions = {
+			cwd: dirname(logFile),
+			detached: true,
+			windowsHide: true,
+			stdio: ['ignore', log.fd, log.fd],
+		};
 		spawn(process.execPath, [script, 'serve'], options).unref();
 	} finally {
 		await log.close();
