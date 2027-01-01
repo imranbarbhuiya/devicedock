@@ -83,13 +83,13 @@ describe('external adapter command boundaries', () => {
 	it('runs from the submitted project directory', async () => {
 		const processRunner = runner();
 		await new E2EAdapter({ executable: 'e2e' }).run({
-			job: { ...baseJob, cwd: '/tmp/khoz' },
+			job: { ...baseJob, cwd: '/tmp/project' },
 			artifactDir: '/tmp/job-cwd',
 			signal: new AbortController().signal,
 			processRunner,
 		});
 
-		expect(processRunner.calls[0]!.cwd).toBe('/tmp/khoz');
+		expect(processRunner.calls[0]!.cwd).toBe('/tmp/project');
 	});
 
 	it('runs Argent diagnostics with the per-device session', async () => {

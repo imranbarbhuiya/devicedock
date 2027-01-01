@@ -1,8 +1,8 @@
 {
 	"name": "devicedock",
-	"version": "0.2.1",
+	"version": "0.3.0",
 	"private": false,
-	"description": "Standalone local mobile-device test broker and adapter runtime for agents, test runners, and automation tools.",
+	"description": "Lets many coding agents test a mobile app on one Mac at the same time: parallel copies of an iOS app without a simulator, and a queue for shared devices.",
 	"keywords": [
 		"agent-device",
 		"android",

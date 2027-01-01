@@ -13,4 +13,11 @@ export default defineConfig({
 	options: {
 		typeAware: true,
 	},
+	overrides: [
+		{
+			// The package's bin once it is built. The rule only knows dist/src/cli.js, and its fix would remove the line.
+			files: ['src/cli.ts'],
+			rules: { 'node-js/hashbang': 'off' },
+		},
+	],
 });

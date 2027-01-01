@@ -1,8 +1,55 @@
 # DeviceDock
 
-DeviceDock is a standalone local mobile-device test broker and adapter runtime. It lets agents, test runners, CI helpers, and custom automation clients share one iOS simulator or Android emulator.
+DeviceDock lets many coding agents test a mobile app on one Mac at the same time.
 
-The broker keeps device-mutating work exclusive while clients submit jobs asynchronously. DeviceDock owns reservations, scheduling, cancellation, artifacts, and the HTTP or MCP interface. The selected adapter owns the test runner or debugging tool.
+- **App sessions** give each agent its own running copy of an iOS app, with its own data, sign-in and Metro server. No simulator boots, so a copy takes a few hundred megabytes instead of a few gigabytes.
+- **The job queue** shares one iOS simulator or Android emulator for everything that needs a real one. Jobs take turns on it.
+
+## App sessions
+
+You need a Mac with Apple silicon, Xcode with an iOS Simulator runtime, and Node.js 22.12 or Bun 1.5.
+
+```bash
+npm install --global devicedock
+devicedock setup
+```
+
+`setup` downloads [SkyRoom](https://github.com/Tabonx/SimRun) at a tested commit and builds it into `~/.devicedock`. SkyRoom runs an iOS app as a Mac process with the simulator's own UIKit. It is experimental, so check on a simulator or a device before you ship.
+
+Start Metro in your project, then open a copy and use it.
+
+```bash
+devicedock open alice --app ./MyApp.app --metro http://127.0.0.1:8081
+devicedock snapshot alice
+devicedock run alice 'await app.getByRole("button", { name: "Sign in" }).tap()' --snapshot
+devicedock screenshot alice -o screen.png
+devicedock close alice
+```
+
+The app is an Expo development build: an `.app` for the simulator, or the `.ipa` of a development build for a device. Without `--metro`, any iOS build that carries its own JavaScript or needs none works too.
+
+- **Every copy is separate.** Each name has its own files, keychain and preferences, and keeps them for the next time. `--fresh` starts without them.
+- **Every worktree can have its own Metro.** Copies on different Metro servers run different code side by side, and Fast Refresh reaches only the copies of the worktree that was edited.
+- **The bundle is compiled once.** An app that loads a development bundle compiles all of it and keeps what that took in memory. DeviceDock does it once for all copies. A copy opened after an edit waits for a new compilation. `--no-compile` gives it the source instead, which starts sooner and uses more memory.
+- **Apps are confined.** They can't read your files, are silent and stay off your screen, and don't get your shell's variables. They can use the network.
+
+Scripts are JavaScript with an API modeled on Playwright's. `~/.devicedock/skyroom/*/skills/skyroom/reference/api.md` describes all of it.
+
+### For agents
+
+```json
+{ "mcpServers": { "devicedock": { "command": "devicedock", "args": ["--mcp"] } } }
+```
+
+The tools are `open_app_session`, `get_app_session`, `run_in_app_session`, `screenshot_app_session`, `close_app_session` and `list_app_sessions`. All agents and terminals share one broker, which starts with the first session. `devicedock stop` ends it and every copy.
+
+### What still needs a simulator or a device
+
+App extensions other than widgets, and a last look before release. Run those through the job queue. Android has no app sessions yet.
+
+## Job queue
+
+The queue keeps device-mutating work exclusive while clients submit jobs asynchronously. DeviceDock owns reservations, scheduling, cancellation, artifacts, and the HTTP or MCP interface. The selected adapter owns the test runner or debugging tool.
 
 ## Integration examples
 
@@ -11,10 +58,6 @@ The repository includes reference adapters for common mobile workflows. These in
 - `agent-device` for device sessions, claims, transport, screenshots, logs, and cleanup
 - `@e2e-dev/mobile` for repeatable mobile flows, assertions, replay, and reports
 - Argent for optional debugging, profiling, React Native inspection, and network diagnostics
-
-## Current status
-
-The first broker slice is working locally. It includes an in-memory job queue, per-device serialization, host-job parallelism, HTTP submission and status endpoints, and process adapters that can be extended without changing the queue.
 
 ## Run it
 
@@ -25,7 +68,7 @@ bun install
 bun run dev
 ```
 
-The service binds to `127.0.0.1:47831` by default. Set `PORT` to change it.
+The service binds to `127.0.0.1:47831` by default. Set `DEVICEDOCK_PORT` to change it.
 
 Submit a fake smoke job while the service is running:
 
@@ -78,8 +121,8 @@ Release publishing runs in GitHub Actions through npm trusted publishing. The wo
 After updating the version in `package.json`, create and push a matching tag.
 
 ```bash
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## Working principles

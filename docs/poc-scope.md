@@ -21,7 +21,7 @@ Allow several coding agents to request mobile-app verification against one local
 
 ## Out of scope for the first milestone
 
-- Simultaneous touch injection into one ordinary iOS simulator.
+- Simultaneous touch injection into one ordinary iOS simulator. App sessions run copies side by side without one.
 - A second device-management implementation.
 - Production app instrumentation.
 - Automatic cloud-device spending.

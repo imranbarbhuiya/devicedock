@@ -7,6 +7,8 @@ import process from 'node:process';
 export interface ProcessRunOptions {
 	cwd?: string;
 	env?: NodeJS.ProcessEnv;
+	/** Give the process only `env`, without the variables of this one. */
+	cleanEnv?: boolean;
 	signal?: AbortSignal;
 	artifactDir?: string;
 	killProcessGroup?: boolean;
@@ -38,7 +40,7 @@ export class ChildProcessRunner implements ProcessRunner {
 		return new Promise<ProcessResult>((resolve, reject) => {
 			const child = spawn(command, [...args], {
 				cwd: options.cwd,
-				env: { ...process.env, ...options.env },
+				env: options.cleanEnv ? options.env : { ...process.env, ...options.env },
 				stdio: ['ignore', 'pipe', 'pipe'],
 				detached: options.killProcessGroup === true,
 			});
